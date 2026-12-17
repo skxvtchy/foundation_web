@@ -9,9 +9,11 @@
     "prebuild": "node scripts/fetch-model.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seedance": "tsx --env-file=.env.local examples/seedance/index.ts"
   },
   "dependencies": {
+    "@higgsfield/client": "^0.2.6",
     "@mediapipe/tasks-vision": "^1.4.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
@@ -28,6 +30,7 @@
     "@types/three": "^0.187.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }
