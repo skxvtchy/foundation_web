@@ -16,7 +16,7 @@ export const PLANS = {
     price: "$0",
     features: [
       "Skin scan and personal AM/PM routine",
-      "Try 150+ real makeup shades on your 3D face",
+      "Try 150+ real makeup shades on your own photo",
       "Foundation shade match in every brand",
       `${FREE_GLOWUPS} AI glow-ups to try it out`,
     ],

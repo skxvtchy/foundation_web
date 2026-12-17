@@ -1881,3 +1881,43 @@ a.account-name {
 a.account-name:hover {
   color: var(--rose);
 }
+
+/* ---- Glow-up makeup steps ------------------------------------------------ */
+.rec-list.steps li {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+}
+.step-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--rose);
+}
+.rec-product {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 2px;
+}
+.rec-product > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.rec-how {
+  margin: 4px 0 2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.rec-list.steps .rec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}

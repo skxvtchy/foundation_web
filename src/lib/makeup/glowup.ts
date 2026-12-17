@@ -484,3 +484,52 @@ export function ensureFocusProducts(
   }
   return out.sort((x, y) => LAYER_ORDER.indexOf(x.type) - LAYER_ORDER.indexOf(y.type));
 }
+
+/**
+ * How to apply each product, in plain words, so a glow-up becomes a routine
+ * anyone can follow at home. Tailored to the style where it matters.
+ */
+export function howToApply(type: ProductType, style?: string): string {
+  switch (type) {
+    case "foundation":
+      return "Start on clean, moisturised skin. Dot a little on your forehead, cheeks and chin, then blend outward with a damp sponge or brush. Build thin layers only where you need more coverage.";
+    case "concealer":
+      return "Draw a small upside-down triangle under each eye and dab on any spots. Wait 30 seconds, then tap to blend with your ring finger or a sponge. Don't rub.";
+    case "contour":
+      return style === "soft"
+        ? "Sweep a little into the hollows under your cheekbones, from your ear toward the corner of your mouth, stopping halfway. Blend up and out."
+        : "Sweep under your cheekbones from ear toward mouth (stop halfway), along your temples and just under your jawline. Blend upward until there's no line.";
+    case "blush":
+      return style === "lifted"
+        ? "Smile, then place blush on the top of your cheeks and blend up toward your temples for a lifted look."
+        : style === "draped"
+          ? "Sweep from the top of your cheek up to your temple in a soft C shape, blending into your contour."
+          : "Smile and tap blush onto the apples of your cheeks, then blend outward. Start with a little: it's easier to add than take away.";
+    case "highlighter":
+      return style === "strobe"
+        ? "Tap onto the tops of your cheekbones, brow bones, down your nose bridge and on your cupid's bow, wherever light naturally hits."
+        : "Tap onto the tops of your cheekbones and the inner corners of your eyes with a fingertip or small brush.";
+    case "brows":
+      return "Brush brows up with a spoolie. Fill sparse spots with light, hair-like strokes in the direction of growth, keeping the front softest. Brush through again to blend.";
+    case "eyeshadow":
+      return style === "smoky"
+        ? "Pack the colour on your lid close to the lashes, then blend it up into the crease with small circles. Smudge a little along the lower lash line and keep blending until the edges are soft."
+        : style === "extended"
+          ? "Press colour onto your lid, then blend it out and slightly up past the outer corner toward the end of your brow for a winged shape."
+          : "Press colour all over your lid with a flat brush, then soften the top edge with a clean fluffy brush.";
+    case "eyeliner":
+      return style === "wing" || style === "cat"
+        ? "Draw a short line from your outer corner toward the end of your brow, then connect it back to your lash line. Fill in, keeping the line thin at the inner corner."
+        : style === "tight"
+          ? "Gently lift your upper lid and press liner into the roots of your lashes for definition without a visible line."
+          : "Draw a thin line as close to your upper lashes as you can, from the outer corner inward, in short strokes.";
+    case "mascara":
+      return "Curl your lashes first if you like. Wiggle the wand at the roots, then sweep up to the tips. Add a second coat while the first is still wet, and lightly coat the lower lashes.";
+    case "lipliner":
+      return "Line your lips following your natural shape (or just outside it at the centre for a fuller look), then fill in a little toward the middle so lipstick wears evenly.";
+    case "lipstick":
+      return "Apply from the centre of your lips outward. Blot with a tissue and apply a second coat for colour that lasts.";
+    case "gloss":
+      return "Dab gloss onto the centre of your lips last and press them together. Use a little: a touch catches the most light.";
+  }
+}

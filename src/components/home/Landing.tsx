@@ -33,7 +33,7 @@ const STEPS = [
   },
   {
     title: "Glow-up looks",
-    body: `See yourself in ${LOOKS.length} AI makeup looks and new hairstyles, then try each shade on your 3D face.`,
+    body: `See yourself in ${LOOKS.length} AI makeup looks and new hairstyles, then try each shade on your own photo.`,
   },
   {
     title: "Shop the products",
@@ -132,7 +132,7 @@ export default function Landing({ onScan, onUpload, warmUp }: Props) {
           </h1>
           <p className="lp-lede">
             Scan your face and get a skin report with a routine of real products made for you. Then see your glow-up
-            in AI looks and try real makeup shades on your own 3D face. Every skin tone, every skin type.
+            in AI looks and try real makeup shades on your own photo. Every skin tone, every skin type.
           </p>
           <div className="lp-ctas">
             <button
@@ -276,7 +276,7 @@ export default function Landing({ onScan, onUpload, warmUp }: Props) {
                 )}
               </div>
             </div>
-            <h3>Try 150+ real shades on your 3D face</h3>
+            <h3>Try 150+ real shades on your own photo</h3>
             <p>
               Lipstick, blush, liner, shadow and more from brands like Fenty, MAC, NARS and Maybelline. Rotate, zoom and
               play before you spend a cent.

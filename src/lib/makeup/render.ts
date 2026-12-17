@@ -78,8 +78,7 @@ const roughFor = (finish: Finish): number =>
  * colour of the skin under it in CIELAB, relative to that skin, so pores,
  * shading and highlights survive: makeup sitting on a face, not paint on a
  * picture. Liner, lashes and brow hairs are drawn as fine shapes on top. The renderer also
- * produces a roughness map so glossy and shimmery products catch the light on
- * the 3D model.
+ * produces a roughness map (how glossy each area is) for any lit view.
  */
 export class MakeupRenderer {
   readonly output: HTMLCanvasElement;

@@ -9,7 +9,7 @@ Baddies helps you get your best skin and your best look:
   Higgsfield AI, with focus areas (dark circles, redness, sparse brows…). Each glow-up turns into
   the list of real products that recreate it.
 - **Makeup try-on** — 150+ real shades (Fenty, MAC, NARS, Rare Beauty, Urban Decay, Maybelline…)
-  blended realistically onto a 3D model of your face; foundation shade match in every brand.
+  blended realistically onto your own photo; foundation shade match in every brand.
 - **Shop** — every product links to Amazon with your Associates tag (commission on qualifying
   purchases), with the required disclosure.
 - **Accounts** — sign up, onboarding, sign in, forgot/reset password (Supabase Auth).
@@ -78,7 +78,6 @@ npm run build && npm start
 | Face tracking (MediaPipe Face Landmarker, image + video modes) | `src/lib/face/detector.ts` |
 | Crop the face and re-express landmarks for the texture | `src/lib/face/capture.ts` |
 | Landmark regions (lips, lids, crease, brows, cheeks…) | `src/lib/face/landmarks.ts` |
-| 3D mesh: canonical face triangulation, depth normalisation, Loop subdivision, edge fade | `src/lib/face/mesh.ts`, `src/lib/face/topology.ts` |
 | Makeup renderer: feathered masks + blend modes per product, roughness map, brush strokes | `src/lib/makeup/render.ts` |
 | Lab colour math for per-pixel makeup | `src/lib/makeup/pixel.ts` |
 | Real products, looks, styles | `src/lib/makeup/catalog.ts` |
@@ -93,14 +92,12 @@ npm run build && npm start
 | Seedance 2.5 SDK example (`npm run seedance`) | `examples/seedance/index.ts` |
 | Accounts (Supabase) | `src/lib/supabase/`, `src/components/auth/`, `src/app/{login,signup,forgot-password,onboarding,auth}` |
 | Skin analysis and shade matching (CIELAB) | `src/lib/makeup/color.ts` |
-| 3D viewer (three.js), painting by ray-casting to texture coordinates | `src/components/FaceViewer3D.tsx` |
 | Camera scan flow | `src/components/Scanner.tsx` |
 | Live try-on | `src/components/LiveView.tsx` |
 | Studio state, undo/redo, panels | `src/components/Studio.tsx` and siblings |
 
-Makeup is applied to the scan photo in 2D using the landmarks, and that photo is the 3D
-model's texture, so every product lands in the same place on the photo, the model and the
-live view. Each product is a soft-edged region whose pixels are recoloured in CIELAB relative
+Makeup is applied to the scan photo using the landmarks, so every product lands in the same
+place on the photo and in the live view. Each product is a soft-edged region whose pixels are recoloured in CIELAB relative
 to the skin underneath, which keeps the skin's own texture and shading.
 
 ## Credits

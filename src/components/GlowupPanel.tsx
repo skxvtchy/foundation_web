@@ -9,6 +9,7 @@ import { TYPES, productSource, type Layers, type Product, type ProductType } fro
 import type { SkinAnalysis } from "@/lib/makeup/color";
 import {
   ensureFocusProducts,
+  howToApply,
   recommendProducts,
   recommendationsToLayers,
   type Recommendation,
@@ -379,32 +380,49 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
             <span className="glowup-hint">Press and hold to compare</span>
           </div>
 
-          <h3 className="panel-subhead">Products to get there</h3>
+          <h3 className="panel-subhead">Your makeup steps</h3>
           {recs.length === 0 ? (
             <p className="empty">We couldn&rsquo;t see a clear makeup difference in that image. Try another.</p>
           ) : (
             <>
-              <ol className="rec-list">
-                {recs.map((r) => (
+              <p className="muted small">Follow these steps in order to recreate this look.</p>
+              <ol className="rec-list steps">
+                {recs.map((r, i) => (
                   <li key={r.type}>
-                    <Swatch color={r.product.shade} finish={r.product.finish} label={r.product.name} size="sm" />
+                    <span className="step-num" aria-hidden>
+                      {i + 1}
+                    </span>
                     <div className="rec-body">
-                      <span className="rec-type">{TYPES[r.type].label}</span>
-                      <strong>
-                        {r.product.brand} {r.product.name}
-                      </strong>
-                      <span className="rec-line">{productSource(r.product)}</span>
+                      <span className="rec-type">
+                        Step {i + 1} · {TYPES[r.type].label}
+                      </span>
+                      <div className="rec-product">
+                        <Swatch color={r.product.shade} finish={r.product.finish} label={r.product.name} size="sm" />
+                        <div>
+                          <strong>
+                            {r.product.brand} {r.product.name}
+                          </strong>
+                          <span className="rec-line">{productSource(r.product)}</span>
+                        </div>
+                      </div>
+                      <p className="rec-how">{howToApply(r.type, r.style)}</p>
                       <span className="rec-why">{r.why}</span>
-                    </div>
-                    <div className="rec-actions">
-                      <button
-                        className={`btn sm ${appliedIds.has(r.product.id) ? "btn-ghost" : "btn-primary"}`}
-                        onClick={() => onApplyOne(r.type, r.product.id, r.intensity, r.style)}
-                        aria-label={`Try ${r.product.brand} ${r.product.name}`}
-                      >
-                        {appliedIds.has(r.product.id) ? <IconCheck /> : "Try"}
-                      </button>
-                      <ProductShop product={r.product} compact />
+                      <div className="rec-actions">
+                        <ProductShop product={r.product} />
+                        <button
+                          className="btn btn-ghost sm"
+                          onClick={() => onApplyOne(r.type, r.product.id, r.intensity, r.style)}
+                          aria-label={`Try ${r.product.brand} ${r.product.name} on my photo`}
+                        >
+                          {appliedIds.has(r.product.id) ? (
+                            <>
+                              <IconCheck /> On my photo
+                            </>
+                          ) : (
+                            "Try on my photo"
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </li>
                 ))}
@@ -412,10 +430,10 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
               <button className="btn btn-primary full" onClick={() => onApplyAll(recommendationsToLayers(recs))}>
                 {allApplied ? (
                   <>
-                    <IconCheck /> On your face now
+                    <IconCheck /> On your photo now
                   </>
                 ) : (
-                  "Put the whole look on my face"
+                  "Put the whole look on my photo"
                 )}
               </button>
               <p className="muted small">

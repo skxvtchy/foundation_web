@@ -21,7 +21,7 @@ const sans = Inter({
 export const metadata: Metadata = {
   title: "Baddies — Your skin, but thriving",
   description:
-    "Scan your face for a skin report and a routine of real products, see AI glow-ups on your own face, and try real makeup shades on your 3D face.",
+    "Scan your face for a skin report and a routine of real products, see AI glow-ups on your own face, and try real makeup shades on your own photo.",
 };
 
 export const viewport: Viewport = {

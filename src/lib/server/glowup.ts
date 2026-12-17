@@ -60,9 +60,26 @@ export interface GlowupResult {
   type: string;
 }
 
+/** Remove whitespace and wrapping quotes that easily sneak into .env files. */
+const clean = (v: string | undefined) => (v ?? "").trim().replace(/^["']|["']$/g, "").trim();
+
+/**
+ * The Authorization header for Higgsfield. Accepts either
+ * HF_CREDENTIALS=key-id:key-secret (the SDK's format) or the pair
+ * HF_API_KEY_ID + HF_API_KEY_SECRET; also copes with the whole
+ * "id:secret" pasted into HF_API_KEY_ID.
+ */
 function credentials() {
-  const id = process.env.HF_API_KEY_ID;
-  const secret = process.env.HF_API_KEY_SECRET;
+  let id = clean(process.env.HF_API_KEY_ID);
+  let secret = clean(process.env.HF_API_KEY_SECRET);
+  const combined = clean(process.env.HF_CREDENTIALS) || (id.includes(":") && !secret ? id : "");
+  if (combined) {
+    const at = combined.indexOf(":");
+    if (at > 0) {
+      id = combined.slice(0, at).trim();
+      secret = combined.slice(at + 1).trim();
+    }
+  }
   return id && secret ? `Key ${id}:${secret}` : null;
 }
 
@@ -72,7 +89,7 @@ export function glowupConfigured() {
 
 export async function generateGlowup(photo: Blob, options: GlowupOptions): Promise<GlowupResult> {
   const auth = credentials();
-  if (!auth) throw new GlowupNotConfigured("Add HF_API_KEY_ID and HF_API_KEY_SECRET to .env.local to turn on AI glow-ups.");
+  if (!auth) throw new GlowupNotConfigured("Add HF_CREDENTIALS=key-id:key-secret (or HF_API_KEY_ID and HF_API_KEY_SECRET) to .env.local to turn on AI glow-ups.");
   return callHiggsfield(auth, photo, glowupPrompt(options));
 }
 
@@ -84,7 +101,7 @@ async function hf(path: string, auth: string, init: RequestInit = {}) {
   });
   if (res.status === 401 || res.status === 403) {
     throw new GlowupSetupError(
-      `Higgsfield rejected the API key (${res.status}). Check HF_API_KEY_ID and HF_API_KEY_SECRET in .env.local: no quotes or spaces, ID and secret not swapped.`,
+      `Higgsfield rejected the API key (${res.status}). In .env.local use HF_CREDENTIALS=key-id:key-secret (ID first, then secret, from console.higgsfield.ai → API keys), then restart npm run dev. If it still fails, create a new key: the secret may have been copied incompletely.`,
     );
   }
   if (res.status === 402) {

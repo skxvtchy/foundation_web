@@ -21,7 +21,7 @@ import {
 import { analyzeSkin, closestTo, hexToRgb, rgbToLab } from "@/lib/makeup/color";
 import { MakeupRenderer } from "@/lib/makeup/render";
 import { loadKit, loadLooks, saveKit, saveLooks, type SavedLook } from "@/lib/storage";
-import FaceViewer3D, { type PaintHandlers, type ViewerApi } from "./FaceViewer3D";
+import type { PaintHandlers } from "./paint";
 import PhotoView from "./PhotoView";
 import LiveView from "./LiveView";
 import ProductPanel from "./ProductPanel";
@@ -36,20 +36,17 @@ import {
   IconCamera,
   IconClose,
   IconCompare,
-  IconCube,
   IconDownload,
   IconEye,
   IconEyeOff,
   IconImage,
-  IconMesh,
   IconRedo,
-  IconReset,
   IconScan,
   IconUndo,
   IconUpload,
 } from "./icons";
 
-type View = "3d" | "photo" | "live";
+type View = "photo" | "live";
 type Tab = Category | "skin" | "glowup" | "looks" | "kit";
 
 interface History {
@@ -97,7 +94,6 @@ interface Props {
 }
 
 export default function Studio({ scan, onRescan, onUpload }: Props) {
-  // Size the canvases up front so the 3D textures are allocated at the right size.
   const [renderer] = useState(() => {
     const r = new MakeupRenderer();
     r.setBase(scan.image, scan.image.width, scan.image.height, scan.landmarks);
@@ -107,13 +103,11 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
   const [saved, setSaved] = useState<SavedLook[]>(() => loadLooks());
   const [hist, dispatch] = useReducer(historyReducer, { past: [], present: EMPTY_LOOK, future: [], at: 0 });
   const look = hist.present;
-  const [view, setView] = useState<View>("3d");
+  const [view, setView] = useState<View>("photo");
   const [tab, setTab] = useState<Tab>("skin");
   const [focusType, setFocusType] = useState<ProductType | null>(null);
-  const [wireframe, setWireframe] = useState(false);
   const [compare, setCompare] = useState(false);
   const [toast, setToast] = useState("");
-  const viewerApi = useRef<ViewerApi | null>(null);
   const liveCanvas = useRef<HTMLCanvasElement | null>(null);
 
   const products = useMemo(() => [...DEFAULT_PRODUCTS, ...kit], [kit]);
@@ -341,8 +335,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
 
   const download = () => {
     let url = "";
-    if (view === "3d") url = viewerApi.current?.snapshot() ?? "";
-    else if (view === "photo") url = renderer.output.toDataURL("image/png");
+    if (view === "photo") url = renderer.output.toDataURL("image/png");
     else url = liveCanvas.current?.toDataURL("image/png") ?? "";
     if (!url) return;
     const a = document.createElement("a");
@@ -359,12 +352,11 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
 
   return (
     <div className="studio">
-      <section className="stage" aria-label="Face model">
+      <section className="stage" aria-label="Your face">
         <div className="stage-bar">
           <div className="segmented" role="tablist" aria-label="View">
             {(
               [
-                ["3d", "3D model", IconCube],
                 ["photo", "Photo", IconImage],
                 ["live", "Live", IconCamera],
               ] as const
@@ -422,27 +414,6 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
                 <IconCompare />
               </button>
             )}
-            {view === "3d" && (
-              <>
-                <button
-                  className={`icon-btn light ${wireframe ? "on" : ""}`}
-                  onClick={() => setWireframe((w) => !w)}
-                  aria-pressed={wireframe}
-                  title="Show face mesh"
-                  aria-label="Show face mesh"
-                >
-                  <IconMesh />
-                </button>
-                <button
-                  className="icon-btn light"
-                  onClick={() => viewerApi.current?.resetView()}
-                  title="Reset view"
-                  aria-label="Reset view"
-                >
-                  <IconReset />
-                </button>
-              </>
-            )}
             <button className="icon-btn light" onClick={download} title="Download image" aria-label="Download image">
               <IconDownload />
             </button>
@@ -450,17 +421,6 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
         </div>
 
         <div className="viewport">
-          {view === "3d" && (
-            <FaceViewer3D
-              scan={scan}
-              renderer={renderer}
-              wireframe={wireframe}
-              compare={compare}
-              brush={{ active: brushOn, size: brush.size }}
-              paint={paint}
-              apiRef={viewerApi}
-            />
-          )}
           {view === "photo" && (
             <PhotoView
               renderer={renderer}
@@ -474,7 +434,6 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
           )}
 
           {compare && view !== "photo" && <div className="stage-pill top">Before</div>}
-          {view === "3d" && !brushOn && <div className="stage-hint">Drag to rotate · scroll or pinch to zoom</div>}
           {view === "live" && look.strokes.length > 0 && (
             <div className="stage-hint">Brush strokes stay on your scan; products apply live.</div>
           )}

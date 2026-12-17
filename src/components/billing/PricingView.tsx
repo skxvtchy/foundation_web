@@ -22,7 +22,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
       <>
         Up to {PLUS_GLOWUPS_PER_MONTH} AI glow-ups a month (a fair-use limit that refreshes on the 1st), every makeup look
         and hairstyle, and skin progress tracking so you can see how your skin changes week by week, with your routine
-        updated as it does. The skin scan, routine, shade match and 3D makeup try-on stay free for everyone.
+        updated as it does. The skin scan, routine, shade match and makeup try-on stay free for everyone.
       </>
     ),
   },
@@ -30,7 +30,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     q: "What's free?",
     a: (
       <>
-        Everything on the left: your skin scan and AM/PM routine, trying shades on your 3D face, foundation shade match and{" "}
+        Everything on the left: your skin scan and AM/PM routine, trying shades on your own photo, foundation shade match and{" "}
         {FREE_GLOWUPS} AI glow-ups to try it out. No card needed.
       </>
     ),
