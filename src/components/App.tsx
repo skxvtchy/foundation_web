@@ -115,17 +115,17 @@ export default function App() {
             <div className="hero-visual">
               <HeroFace />
               <div className="float-card fc-1">
-                <span className="fc-swatch" style={{ background: "#d6a97b" }} />
+                <span className="fc-swatch" style={{ background: "#d1a074" }} />
                 <div>
-                  <strong>220 Golden Sand</strong>
+                  <strong>Fenty Beauty 240</strong>
                   <span>Your foundation match</span>
                 </div>
               </div>
               <div className="float-card fc-2">
-                <span className="fc-swatch" style={{ background: "#b3121f" }} />
+                <span className="fc-swatch" style={{ background: "#a5161f" }} />
                 <div>
-                  <strong>Classic Red</strong>
-                  <span>Lipstick · matte</span>
+                  <strong>MAC Ruby Woo</strong>
+                  <span>Retro matte lipstick</span>
                 </div>
               </div>
               <div className="float-card fc-3">
@@ -153,7 +153,7 @@ export default function App() {
               {
                 n: "03",
                 title: "Makeup",
-                body: "Apply 12 product types and 90+ shades, add your own products, save looks, or try them on live.",
+                body: "Try 150+ real shades from brands like Fenty, MAC, NARS and Maybelline. It blends into your skin like the real thing.",
               },
             ].map((s) => (
               <article key={s.n} className="step">

@@ -16,8 +16,9 @@ import {
   type Product,
   type ProductType,
   type Stroke,
+  productLabel,
 } from "@/lib/makeup/catalog";
-import { analyzeSkin, hexToRgb, rgbToLab } from "@/lib/makeup/color";
+import { analyzeSkin, closestTo, hexToRgb, rgbToLab } from "@/lib/makeup/color";
 import { MakeupRenderer } from "@/lib/makeup/render";
 import { loadKit, loadLooks, saveKit, saveLooks, type SavedLook } from "@/lib/storage";
 import FaceViewer3D, { type PaintHandlers, type ViewerApi } from "./FaceViewer3D";
@@ -27,6 +28,7 @@ import ProductPanel from "./ProductPanel";
 import LooksPanel from "./LooksPanel";
 import KitPanel from "./KitPanel";
 import ShadeMatch from "./ShadeMatch";
+import GlowupPanel from "./GlowupPanel";
 import BrushPanel, { BRUSH_PRESETS, type BrushSettings } from "./BrushPanel";
 import {
   IconBrush,
@@ -47,7 +49,7 @@ import {
 } from "./icons";
 
 type View = "3d" | "photo" | "live";
-type Tab = Category | "looks" | "kit";
+type Tab = Category | "glowup" | "looks" | "kit";
 
 interface History {
   past: Look[];
@@ -105,7 +107,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
   const [hist, dispatch] = useReducer(historyReducer, { past: [], present: EMPTY_LOOK, future: [], at: 0 });
   const look = hist.present;
   const [view, setView] = useState<View>("3d");
-  const [tab, setTab] = useState<Tab>("face");
+  const [tab, setTab] = useState<Tab>("glowup");
   const [focusType, setFocusType] = useState<ProductType | null>(null);
   const [wireframe, setWireframe] = useState(false);
   const [compare, setCompare] = useState(false);
@@ -231,26 +233,26 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
   const resolvePreset = useCallback(
     (preset: LookPreset): Layers => {
       const layers: Layers = {};
-      const foundation =
-        skin?.matches[0] ?? products.find((p) => p.type === "foundation" && p.name.startsWith("210"))!;
+      const foundation = skin?.matches[0] ?? products.find((p) => p.type === "foundation")!;
       for (const [t, item] of Object.entries(preset.items)) {
         const type = t as ProductType;
+        const ofType = products.filter((p) => p.type === type && !p.custom);
         let product: Product | undefined;
-        if (item!.name === "match") {
+        if (item!.id === "match") {
           if (type === "foundation") product = foundation;
-          else {
+          else if (type === "brows") {
+            // The brow pencil closest to the user's own brows, a touch lighter
+            // than the darkest hairs so it fills in rather than draws on.
+            product = skin?.brow
+              ? closestTo({ ...skin.brow, L: skin.brow.L + 6 }, ofType)
+              : ofType.find((p) => p.name === "Soft Brown");
+          } else {
             // A concealer a touch lighter than the matched foundation.
             const target = rgbToLab(hexToRgb(foundation.shade));
-            product = products
-              .filter((p) => p.type === type)
-              .map((p) => {
-                const lab = rgbToLab(hexToRgb(p.shade));
-                return { p, d: Math.hypot(lab.L - (target.L + 4), lab.a - target.a, lab.b - target.b) };
-              })
-              .sort((a, b) => a.d - b.d)[0]?.p;
+            product = closestTo({ ...target, L: target.L + 4 }, ofType);
           }
         } else {
-          product = products.find((p) => p.type === type && p.name === item!.name);
+          product = products.find((p) => p.id === item!.id);
         }
         if (!product) continue;
         layers[type] = {
@@ -350,6 +352,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
   };
 
   const appliedTypes = LAYER_ORDER.filter((t) => look.layers[t]);
+  const appliedIds = new Set(appliedTypes.map((t) => look.layers[t]!.productId));
   const hasLayers = appliedTypes.length > 0;
   const brushOn = brush.active && view !== "live";
 
@@ -506,7 +509,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
                   >
                     <span className="dot" style={{ background: p?.shade }} />
                     <span className="applied-type">{TYPES[t].label}</span>
-                    <span className="applied-name">{p?.name}</span>
+                    <span className="applied-name">{p ? productLabel(p) : ""}</span>
                   </button>
                   <button
                     className="applied-icon"
@@ -551,7 +554,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
         </div>
 
         <div className="tabs" role="tablist" aria-label="Product categories">
-          {[...CATEGORIES, { id: "looks" as const, label: "Looks" }, { id: "kit" as const, label: "My kit" }].map((c) => (
+          {[{ id: "glowup" as const, label: "Glow-up" }, ...CATEGORIES, { id: "looks" as const, label: "Looks" }, { id: "kit" as const, label: "My kit" }].map((c) => (
             <button
               key={c.id}
               role="tab"
@@ -571,6 +574,24 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
         </div>
 
         <div className="panel-body">
+          {tab === "glowup" && (
+            <GlowupPanel
+              scan={scan}
+              skin={skin}
+              products={products}
+              appliedIds={appliedIds}
+              onApplyAll={(layers) => {
+                setLayers(layers);
+                flashToast("Glow-up look applied");
+              }}
+              onApplyOne={(type, productId, intensity, style) =>
+                setLayers({
+                  ...latest.current.look.layers,
+                  [type]: { productId, intensity, visible: true, style },
+                })
+              }
+            />
+          )}
           {(tab === "face" || tab === "eyes" || tab === "lips") && (
             <ProductPanel
               category={tab}

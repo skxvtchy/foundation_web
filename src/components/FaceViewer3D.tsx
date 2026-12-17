@@ -73,14 +73,14 @@ export default function FaceViewer3D({ scan, renderer, wireframe, compare, brush
     controls.rotateSpeed = 0.7;
 
     // Lights: soft key from upper left, cool fill, warm rim.
-    scene.add(new THREE.HemisphereLight(0xfff4ee, 0x6b4a44, 0.45));
-    const key = new THREE.DirectionalLight(0xffffff, 1.05);
+    scene.add(new THREE.HemisphereLight(0xfff4ee, 0x6b4a44, 0.3));
+    const key = new THREE.DirectionalLight(0xffffff, 0.75);
     key.position.set(-1.6, 1.8, 3);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.3);
+    const fill = new THREE.DirectionalLight(0xdfe8ff, 0.18);
     fill.position.set(2.2, 0.2, 2);
     scene.add(fill);
-    const rim = new THREE.DirectionalLight(0xffd2c4, 0.7);
+    const rim = new THREE.DirectionalLight(0xffd2c4, 0.45);
     rim.position.set(0.5, 1.2, -3);
     scene.add(rim);
 
@@ -108,11 +108,13 @@ export default function FaceViewer3D({ scan, renderer, wireframe, compare, brush
       map: makeupTex,
       emissive: 0xffffff,
       emissiveMap: makeupTex,
-      emissiveIntensity: 0.3,
+      // The photo already holds real lighting: show most of it as-is, and let
+      // the lights add only gentle modelling as the head turns.
+      emissiveIntensity: 0.42,
       roughness: 1,
       roughnessMap: roughTex,
       metalness: 0,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.22,
       vertexColors: true,
       transparent: true,
       polygonOffset: true,

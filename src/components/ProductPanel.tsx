@@ -8,6 +8,7 @@ import {
   type Layers,
   type Product,
   type ProductType,
+  productSource,
 } from "@/lib/makeup/catalog";
 import Swatch from "./Swatch";
 import { IconClose, IconEye, IconEyeOff } from "./icons";
@@ -48,6 +49,10 @@ export default function ProductPanel({
 
   return (
     <div className="type-list">
+      <p className="panel-note">
+        Real products from real brands. On-screen colours are close approximations — lighting and screens vary, so
+        swatch in store before you buy.
+      </p>
       {types.map((info) => {
         const applied = layers[info.type];
         const shades = products.filter((p) => p.type === info.type);
@@ -63,7 +68,7 @@ export default function ProductPanel({
             <header className="type-head">
               <div>
                 <h3>{info.label}</h3>
-                <p>{current ? `${current.name} · ${current.finish}` : info.blurb}</p>
+                <p>{current ? `${productSource(current)} — ${current.name} · ${current.finish}` : info.blurb}</p>
               </div>
               {applied && (
                 <div className="type-actions">
@@ -87,20 +92,25 @@ export default function ProductPanel({
               )}
             </header>
 
-            <div className="swatches" role="group" aria-label={`${info.label} shades`}>
-              {shades.map((p) => (
-                <Swatch
-                  key={p.id}
-                  color={p.shade}
-                  finish={p.finish}
-                  label={`${p.name} (${p.finish})`}
-                  selected={applied?.productId === p.id}
-                  matched={matchedIds.has(p.id)}
-                  custom={p.custom}
-                  onClick={() => (applied?.productId === p.id ? onRemove(info.type) : onApply(info.type, p.id))}
-                />
-              ))}
-            </div>
+            {groupByLine(shades).map(([source, group]) => (
+              <div key={source} className="line-group">
+                <span className="line-name">{source}</span>
+                <div className="swatches" role="group" aria-label={`${source} shades`}>
+                  {group.map((p) => (
+                    <Swatch
+                      key={p.id}
+                      color={p.shade}
+                      finish={p.finish}
+                      label={`${productSource(p)} — ${p.name} (${p.finish})`}
+                      selected={applied?.productId === p.id}
+                      matched={matchedIds.has(p.id)}
+                      custom={p.custom}
+                      onClick={() => (applied?.productId === p.id ? onRemove(info.type) : onApply(info.type, p.id))}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
 
             {applied && (
               <div className="type-controls">
@@ -138,4 +148,16 @@ export default function ProductPanel({
       })}
     </div>
   );
+}
+
+/** Products grouped by "Brand Line", in catalog order. */
+function groupByLine(products: Product[]): [string, Product[]][] {
+  const groups = new Map<string, Product[]>();
+  for (const p of products) {
+    const key = productSource(p);
+    const g = groups.get(key);
+    if (g) g.push(p);
+    else groups.set(key, [p]);
+  }
+  return [...groups];
 }
