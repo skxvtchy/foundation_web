@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useAuth } from "./AuthProvider";
 
 /** Header account controls: sign in / sign up, or the user's name and sign out. */
 export default function AccountMenu() {
   const { configured, loading, user, profile, signOut } = useAuth();
+  const [busy, setBusy] = useState(false);
+  // Nothing until the session is known: identical on server and client, so no hydration mismatch.
   if (!configured || loading) return null;
   if (!user) {
     return (
@@ -27,9 +30,20 @@ export default function AccountMenu() {
           Finish setup
         </Link>
       )}
-      <span className="account-name">Hi, {name}</span>
-      <button className="btn btn-ghost sm" onClick={() => signOut()}>
-        Sign out
+      <Link className="account-name" href="/account" title="Your account and plan">
+        Hi, {name}
+      </Link>
+      <button
+        type="button"
+        className="btn btn-ghost sm"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await signOut();
+          setBusy(false);
+        }}
+      >
+        {busy ? "Signing out…" : "Sign out"}
       </button>
     </nav>
   );

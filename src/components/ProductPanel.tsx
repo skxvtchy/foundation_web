@@ -11,6 +11,8 @@ import {
   productSource,
 } from "@/lib/makeup/catalog";
 import Swatch from "./Swatch";
+import ProductShop from "./home/ProductShop";
+import { AMAZON_DISCLOSURE } from "@/lib/affiliate";
 import { IconClose, IconEye, IconEyeOff } from "./icons";
 
 interface Props {
@@ -52,6 +54,7 @@ export default function ProductPanel({
       <p className="panel-note">
         Real products from real brands. On-screen colours are close approximations — lighting and screens vary, so
         swatch in store before you buy.
+        <span className="disclosure"> {AMAZON_DISCLOSURE}</span>
       </p>
       {types.map((info) => {
         const applied = layers[info.type];
@@ -72,6 +75,7 @@ export default function ProductPanel({
               </div>
               {applied && (
                 <div className="type-actions">
+                  {current && <ProductShop product={current} compact />}
                   <button
                     className="icon-btn sm"
                     onClick={() => onUpdate(info.type, { visible: !applied.visible })}

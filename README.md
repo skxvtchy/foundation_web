@@ -1,41 +1,29 @@
-# Baddies — AI glow-up studio
+# Baddies — your skin, but thriving
 
-Scan your face, see AI glow-ups of yourself in different makeup looks and hairstyles, then get
-the real products that recreate each look and try them on a 3D model of your own face.
+Baddies helps you get your best skin and your best look:
 
-- **Scan** — a guided camera scan (or a photo upload) tracks 478 points on your face with
-  MediaPipe Face Landmarker. It captures automatically once you're centred, front-on and still.
-- **Model** — the landmarks become a smooth 3D mesh (Loop-subdivided, with feathered edges)
-  textured with your photo. Rotate and zoom it; glossy and shimmery products catch the light
-  as it turns.
-- **Real products** — 150+ shades from real lines (Fenty Beauty Pro Filt'r, Estée Lauder Double
-  Wear, MAC, NARS, Rare Beauty, Urban Decay Naked, Maybelline and more) across 12 product types,
-  with intensity and style controls, seven one-click looks and undo/redo. Shade colours are
-  approximations of how each product looks on skin, and the app says so.
-- **Realistic rendering** — products change the colour of your skin relative to the skin itself
-  (in CIELAB), so pores, shading and shine show through: foundation evens tone like a retoucher
-  (fine texture kept, blotchiness reduced), concealer lifts dark circles, lipstick follows your
-  lips' lines and volume.
-- **Glow-up** — pick up to four makeup looks (Baddie, Natural, Clean girl, Glass skin, Soft glam,
-  Red lip, Smoky eye, Sunkissed, Berry, Bridal), a hairstyle and the areas to focus on (dark
-  circles, redness, sparse brows…). Higgsfield AI puts each look on *your* face; tap one and
-  Baddies compares it with your bare scan region by region, lists the real products that get you
-  there (always including products for your focus areas), and puts them on your model. Any
-  "after" or inspiration photo works too.
-- **Accounts** — sign up, onboarding (name, skin type, experience, favourite looks, focus
-  areas), sign in, sign out and forgot / reset password, with Supabase Auth. AI glow-ups need an
-  account so nobody else can spend your Higgsfield credits.
-- **Shade match** — samples your skin and finds your closest shade in each foundation brand.
-- **Your own products** — add any product with your own name, colour and finish ("My kit"),
-  and save looks. Both are stored in your browser.
-- **Brush** — paint makeup by hand directly on the 3D model or the photo, with an eraser.
-- **Live** — real-time try-on of the current look on your webcam feed.
-- **Before / after** — split slider on the photo, toggle on the model and live view; download
-  a PNG of any view.
+- **Skin check** — scan your face (or upload a selfie) for a skin report (even tone, redness,
+  oil balance, smoothness, under-eyes, glow) and a personal AM/PM routine of real, widely available
+  skincare products. General guidance, not medical advice.
+- **AI glow-ups** — see yourself in 10 makeup looks and 8 hairstyles, generated on *your* face with
+  Higgsfield AI, with focus areas (dark circles, redness, sparse brows…). Each glow-up turns into
+  the list of real products that recreate it.
+- **Makeup try-on** — 150+ real shades (Fenty, MAC, NARS, Rare Beauty, Urban Decay, Maybelline…)
+  blended realistically onto a 3D model of your face; foundation shade match in every brand.
+- **Shop** — every product links to Amazon with your Associates tag (commission on qualifying
+  purchases), with the required disclosure.
+- **Accounts** — sign up, onboarding, sign in, forgot/reset password (Supabase Auth).
+- **Baddies+** — Stripe subscription: more glow-ups (free accounts get 3) and skin progress
+  tracking.
+- **Analytics** — first-party events in your own Supabase, with an owner-only dashboard at
+  `/admin`.
 
-Everything runs in the browser. Photos and scans are never uploaded anywhere, except when you
-tick the box to create an AI glow-up, which sends your scan photo to Higgsfield for that request
-(deleted from Higgsfield as soon as the image is back).
+Your face never leaves your device, except when you tick the box to create an AI glow-up, which
+sends your scan to Higgsfield for that request (deleted from Higgsfield as soon as the image is
+back). Skin check-ins store numbers only, never photos.
+
+**Going live:** see [`docs/SETUP.md`](docs/SETUP.md) for every key and dashboard setting
+(Supabase, Higgsfield, Stripe, Amazon Associates, analytics).
 
 ## Run it locally
 
@@ -64,26 +52,18 @@ Copy the template and fill it in. `.env.local` is git-ignored, so keys never get
 cp .env.example .env.local
 ```
 
-| Variable | Where to get it | Turns on |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API | Accounts |
-| `HF_API_KEY_ID`, `HF_API_KEY_SECRET` | [Higgsfield Console](https://console.higgsfield.ai) → API keys | AI glow-ups |
+| Keys | Turns on |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Accounts, subscriptions, check-ins, analytics |
+| `HF_API_KEY_ID`, `HF_API_KEY_SECRET` (and `HF_CREDENTIALS` for the SDK example) | AI glow-ups |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID`, `NEXT_PUBLIC_PLUS_PRICE_LABEL` | Baddies+ |
+| `NEXT_PUBLIC_AMAZON_TAG`, `NEXT_PUBLIC_AMAZON_DOMAIN` | Amazon commission |
+| `ADMIN_EMAILS` | `/admin` analytics dashboard |
 
-Restart `npm run dev` after editing it. Without Supabase keys the account pages say accounts are
-off and glow-ups don't need sign-in (handy locally); without Higgsfield keys the Glow-up tab says
-AI is off and "Choose a photo" still works. In production, set the same variables in your host's
-environment settings.
-
-**Supabase setup.** In Authentication → URL Configuration, set the Site URL to your site and add
-`http://localhost:3000/auth/callback` and `https://YOUR-DOMAIN/auth/callback` to the Redirect URLs.
-Sign-up confirmation and password-reset emails link there. Onboarding answers are stored in the
-user's metadata, so no tables or migrations are needed.
-
-**Higgsfield.** Glow-ups use the Qwen Image 3 edit model through Higgsfield's API
-(`src/lib/server/glowup.ts`): upload the scan, submit, poll, download. Each request asks for
-Higgsfield's shortest retention (one hour) and is deleted as soon as the image is downloaded. Each
-look is one paid generation. Consider turning on "Exclude data from training" in the Higgsfield
-console.
+Where to find each one, the database migrations to run and the dashboard settings are in
+[`docs/SETUP.md`](docs/SETUP.md). Restart `npm run dev` after editing `.env.local`. Every feature
+degrades gracefully while its keys are missing (e.g. no Supabase → accounts are off and glow-ups
+don't need sign-in, handy locally).
 
 Production build:
 
@@ -105,6 +85,12 @@ npm run build && npm start
 | Glow-up → product recommendations | `src/lib/makeup/glowup.ts`, `src/components/GlowupPanel.tsx` |
 | Glow-up generation (server, Higgsfield) | `src/app/api/glowup/route.ts`, `src/lib/server/glowup.ts` |
 | Looks, hairstyles, focus areas | `src/lib/glowup-styles.ts` |
+| Skin analysis, routine, skincare catalog | `src/lib/skin/`, `src/components/skin/` |
+| Subscription (Stripe), quotas, pricing, account | `src/lib/billing/`, `src/app/api/stripe/`, `src/app/{pricing,account}`, `src/components/billing/` |
+| Amazon affiliate links | `src/lib/affiliate.ts`, `src/components/ShopButton.tsx` |
+| Analytics and `/admin` dashboard | `src/lib/analytics/`, `src/app/api/{track,admin}/`, `src/app/admin/`, `supabase/migrations/002_analytics.sql` |
+| Database migrations | `supabase/migrations/` |
+| Seedance 2.5 SDK example (`npm run seedance`) | `examples/seedance/index.ts` |
 | Accounts (Supabase) | `src/lib/supabase/`, `src/components/auth/`, `src/app/{login,signup,forgot-password,onboarding,auth}` |
 | Skin analysis and shade matching (CIELAB) | `src/lib/makeup/color.ts` |
 | 3D viewer (three.js), painting by ray-casting to texture coordinates | `src/components/FaceViewer3D.tsx` |

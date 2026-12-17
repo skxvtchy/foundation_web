@@ -53,7 +53,7 @@ export default function HeroFace() {
     const lineGeo = new THREE.BufferGeometry();
     lineGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     lineGeo.setIndex(edgeIdx);
-    const lineMat = new THREE.LineBasicMaterial({ color: 0xc4576b, transparent: true, opacity: 0.22 });
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xc23f68, transparent: true, opacity: 0.2 });
     group.add(new THREE.LineSegments(lineGeo, lineMat));
 
     const colors = new Float32Array(n * 3);
@@ -71,13 +71,13 @@ export default function HeroFace() {
 
     // Scan bar.
     const barGeo = new THREE.PlaneGeometry(1.5, 0.006);
-    const barMat = new THREE.MeshBasicMaterial({ color: 0xe88aa0, transparent: true, opacity: 0.85 });
+    const barMat = new THREE.MeshBasicMaterial({ color: 0xe8668a, transparent: true, opacity: 0.85 });
     const bar = new THREE.Mesh(barGeo, barMat);
     bar.position.z = 0.6;
     scene.add(bar);
 
-    const base = new THREE.Color(0x8a6b66);
-    const hot = new THREE.Color(0xff8fa8);
+    const base = new THREE.Color(0x9a6372);
+    const hot = new THREE.Color(0xff6f96);
     const tmp = new THREE.Color();
     const minY = box.min.y - center.y;
     const maxY = box.max.y - center.y;

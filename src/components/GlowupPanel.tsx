@@ -25,7 +25,11 @@ import {
 } from "@/lib/glowup-styles";
 import { useAuth } from "./auth/AuthProvider";
 import Swatch from "./Swatch";
+import ProductShop from "./home/ProductShop";
+import { AMAZON_DISCLOSURE } from "@/lib/affiliate";
 import { IconCheck, IconSparkle, IconUpload } from "./icons";
+import UpgradeCard from "./billing/UpgradeCard";
+import { fetchQuota, type Quota } from "@/lib/billing/client";
 
 interface Props {
   scan: FaceScan;
@@ -69,9 +73,23 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState("");
   const [showBefore, setShowBefore] = useState(false);
+  /** Set when the server says the free glow-ups are used up. */
+  const [upgrade, setUpgrade] = useState("");
+  const [quota, setQuota] = useState<Quota | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [bareUrl] = useState(() => scan.image.toDataURL("image/jpeg", 0.9));
   const urls = useRef<string[]>([]);
+
+  useEffect(() => {
+    if (!auth.session) return;
+    let live = true;
+    fetchQuota(auth.session)
+      .then((q) => live && setQuota(q))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [auth.session]);
 
   // Focus areas start from what the user told us during onboarding.
   const focus = areas ?? auth.profile.focusAreas.filter(isFocusArea);
@@ -134,6 +152,7 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
       const res = await fetch("/api/glowup", { method: "POST", body: form, headers });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
+        if (res.status === 402 && j.code === "upgrade") setUpgrade(j.error ?? "Upgrade to Baddies+ for more glow-ups.");
         throw new Error(j.error ?? "The glow-up couldn't be created.");
       }
       const blob = await res.blob();
@@ -167,6 +186,7 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
     }));
     setShots((all) => [...batch, ...all]);
     const results = await Promise.all(picked.map((style, i) => generateOne(style, photo, batch[i].key)));
+    fetchQuota(auth.session).then(setQuota).catch(() => undefined);
     const first = results.find(Boolean);
     if (first && !recs) analyze(first);
   };
@@ -277,6 +297,17 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
                 ? "Creating your glow-ups…"
                 : `Create ${picked.length > 1 ? `${picked.length} glow-ups` : "my glow-up"}`}
             </button>
+            {quota && (
+              <p className="muted small">
+                {quota.remaining} of {quota.limit} glow-ups left{quota.period === "month" ? " this month" : ""}.
+                {!quota.plus && (
+                  <>
+                    {" "}
+                    <Link href="/pricing">Get more with Baddies+</Link>
+                  </>
+                )}
+              </p>
+            )}
             {available === false && (
               <p className="muted small">AI glow-up isn&rsquo;t switched on for this site yet. You can still use a photo below.</p>
             )}
@@ -318,6 +349,7 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
               </button>
             ))}
           </div>
+          {upgrade && <UpgradeCard title="You've used your free glow-ups" body={upgrade} source="glowup_quota" />}
           {shots.filter((s) => s.status === "error").map((s) => (
             <p key={s.key} className="glowup-error" role="alert">
               {s.label}: {s.error}
@@ -364,13 +396,16 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
                       <span className="rec-line">{productSource(r.product)}</span>
                       <span className="rec-why">{r.why}</span>
                     </div>
-                    <button
-                      className={`btn sm ${appliedIds.has(r.product.id) ? "btn-ghost" : "btn-primary"}`}
-                      onClick={() => onApplyOne(r.type, r.product.id, r.intensity, r.style)}
-                      aria-label={`Try ${r.product.brand} ${r.product.name}`}
-                    >
-                      {appliedIds.has(r.product.id) ? <IconCheck /> : "Try"}
-                    </button>
+                    <div className="rec-actions">
+                      <button
+                        className={`btn sm ${appliedIds.has(r.product.id) ? "btn-ghost" : "btn-primary"}`}
+                        onClick={() => onApplyOne(r.type, r.product.id, r.intensity, r.style)}
+                        aria-label={`Try ${r.product.brand} ${r.product.name}`}
+                      >
+                        {appliedIds.has(r.product.id) ? <IconCheck /> : "Try"}
+                      </button>
+                      <ProductShop product={r.product} compact />
+                    </div>
                   </li>
                 ))}
               </ol>
@@ -387,6 +422,7 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
                 Shades are matched from the image and are close approximations of each product. Swatch in store to be
                 sure. Hairstyles are for inspiration — there&rsquo;s no product match for hair.
               </p>
+              <p className="disclosure">{AMAZON_DISCLOSURE}</p>
             </>
           )}
         </section>

@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { track } from "@/lib/analytics/track";
 import { FOCUS_AREAS, GLOWUP_STYLES } from "@/lib/glowup-styles";
-import { EMPTY_PROFILE, type Profile } from "@/lib/profile";
+import { type Profile } from "@/lib/profile";
+import { nextQuery, queryParam, safeNext } from "@/lib/safe-next";
 import { useAuth } from "../AuthProvider";
-import AuthShell, { NotConfigured } from "../AuthShell";
+import AuthShell, { Loading, NotConfigured } from "../AuthShell";
+import { FormAlert } from "../fields";
+import s from "../auth.module.css";
 
 const SKIN: { id: Profile["skinType"]; label: string; hint: string }[] = [
   { id: "dry", label: "Dry", hint: "Feels tight, flaky patches" },
@@ -17,13 +20,19 @@ const SKIN: { id: Profile["skinType"]; label: string; hint: string }[] = [
 ];
 const EXPERIENCE: { id: Profile["experience"]; label: string; hint: string }[] = [
   { id: "beginner", label: "Just starting", hint: "Show me the basics" },
-  { id: "some", label: "I know my way around", hint: "Everyday looks" },
-  { id: "pro", label: "Makeup pro", hint: "Give me the full glam" },
+  { id: "some", label: "I know my way around", hint: "Everyday routines and looks" },
+  { id: "pro", label: "Skincare & makeup pro", hint: "Give me the full routine" },
 ];
 
 const STEPS = ["name", "skin", "experience", "vibe", "focus"] as const;
 
-/** First-time setup after sign-up: a few questions that personalise glow-ups. */
+/** Where to go after onboarding: `next`, never back into onboarding. */
+const destination = () => {
+  const n = safeNext(queryParam("next"));
+  return n.startsWith("/onboarding") ? "/" : n;
+};
+
+/** First-time setup after sign-up: a few questions that personalise the skin plan and glow-ups. */
 export default function Onboarding() {
   const router = useRouter();
   const { configured, loading, user, profile, saveProfile } = useAuth();
@@ -31,15 +40,19 @@ export default function Onboarding() {
   const [draft, setDraft] = useState<Profile | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
 
   useEffect(() => {
-    if (configured && !loading && !user) router.replace("/login?next=/onboarding");
-  }, [configured, loading, user, router]);
+    if (configured && !loading && !user && !busy) {
+      router.replace(`/login${nextQuery(`/onboarding${nextQuery(destination())}`)}`);
+    }
+  }, [configured, loading, user, busy, router]);
 
-  const p = draft ?? { ...EMPTY_PROFILE, ...profile };
-  const set = (patch: Partial<Profile>) => setDraft({ ...p, ...patch });
-  const toggle = (key: "vibe" | "focusAreas", v: string) =>
-    set({ [key]: p[key].includes(v) ? p[key].filter((x) => x !== v) : [...p[key], v] });
+  // Move focus to the new question so screen readers announce it (not on first load).
+  useEffect(() => {
+    if (moved.current) headingRef.current?.focus();
+  }, [step]);
 
   if (!configured) {
     return (
@@ -48,114 +61,201 @@ export default function Onboarding() {
       </AuthShell>
     );
   }
-  if (loading || !user) return <AuthShell title="Loading…" />;
+  if (loading || !user) return <Loading />;
+
+  // Resume with whatever is already saved.
+  const p = draft ?? profile;
+  const set = (patch: Partial<Profile>) => setDraft({ ...p, ...patch });
+  const toggle = (key: "vibe" | "focusAreas", v: string) =>
+    set({ [key]: p[key].includes(v) ? p[key].filter((x) => x !== v) : [...p[key], v] });
 
   const id = STEPS[step];
   const canNext = id === "name" ? p.name.trim().length > 0 : id === "skin" ? !!p.skinType : id === "experience" ? !!p.experience : true;
+  const go = (to: number) => {
+    moved.current = true;
+    setError("");
+    setStep(to);
+  };
 
-  const finish = async () => {
+  const save = async (patch: Partial<Profile>) => {
     setBusy(true);
     setError("");
-    const err = await saveProfile({ ...p, name: p.name.trim(), onboarded: true });
+    const err = await saveProfile({ ...p, ...patch, name: p.name.trim() });
     setBusy(false);
-    if (err) return setError(err);
-    router.replace("/");
+    return err;
   };
+
+  const finish = async () => {
+    const err = await save({ onboarded: true, skipped: false });
+    if (err) return setError(err);
+    track("onboarding_completed", {
+      skinType: p.skinType || null,
+      experience: p.experience || null,
+      vibes: p.vibe.length,
+      focusAreas: p.focusAreas.length,
+    });
+    router.replace(destination());
+  };
+
+  const skip = async () => {
+    // Remember the choice (and anything answered) so sign-in stops sending them here.
+    if (!profile.onboarded) await save({ skipped: true });
+    track("onboarding_skipped", { step: id });
+    router.replace(destination());
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (step < STEPS.length - 1) {
+      if (canNext) go(step + 1);
+      else {
+        setError(id === "name" ? "Tell us what to call you." : "Pick one to continue.");
+        // Put the keyboard where the answer goes.
+        (e.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>("input")?.focus();
+      }
+    } else void finish();
+  };
+
+  const radios = (name: "skinType" | "experience", options: { id: string; label: string; hint: string }[], legend: string) => (
+    <fieldset className={s.fieldset}>
+      <legend className="sr-only">{legend}</legend>
+      <div className="option-list">
+        {options.map((o) => {
+          const on = p[name] === o.id;
+          return (
+            <label key={o.id} className={`option ${s.optionLabel} ${on ? "on" : ""}`}>
+              <input
+                type="radio"
+                className={s.radio}
+                name={name}
+                value={o.id}
+                checked={on}
+                onChange={() => set({ [name]: o.id } as Partial<Profile>)}
+              />
+              <strong>{o.label}</strong>
+              <span>{o.hint}</span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+
+  const title =
+    id === "name"
+      ? "What should we call you?"
+      : id === "skin"
+        ? `Hey ${p.name.trim() || "gorgeous"}, what's your skin like?`
+        : id === "experience"
+          ? "How comfy are you with skincare and makeup?"
+          : id === "vibe"
+            ? "Which looks are you into?"
+            : "What would you like to work on?";
 
   return (
     <AuthShell
-      title={
-        id === "name"
-          ? "What should we call you?"
-          : id === "skin"
-            ? `Hey ${p.name.trim() || "gorgeous"}, what's your skin like?`
-            : id === "experience"
-              ? "How comfy are you with makeup?"
-              : id === "vibe"
-                ? "Which looks are you into?"
-                : "Anything you'd like to focus on?"
-      }
+      headingRef={headingRef}
+      title={title}
       subtitle={
-        id === "vibe"
-          ? "Pick as many as you like. We'll lead with these."
-          : id === "focus"
-            ? "Optional. Your glow-ups will give these extra attention, and we'll include the products for them."
-            : undefined
+        id === "skin"
+          ? "This shapes your routine and the products we suggest."
+          : id === "vibe"
+            ? "Pick as many as you like. We'll lead with these."
+            : id === "focus"
+              ? "Optional. We'll build your plan around these and include the products for them."
+              : undefined
       }
-      footer={<Link href="/">Skip for now</Link>}
+      footer={
+        <button type="button" className={s.linkBtn} onClick={skip} disabled={busy}>
+          Skip for now
+        </button>
+      }
     >
-      <div className="progress" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
-        {STEPS.map((s, i) => (
-          <span key={s} className={i <= step ? "on" : ""} />
+      <div
+        className="progress"
+        role="progressbar"
+        aria-label="Setup progress"
+        aria-valuemin={1}
+        aria-valuemax={STEPS.length}
+        aria-valuenow={step + 1}
+        aria-valuetext={`Step ${step + 1} of ${STEPS.length}`}
+      >
+        {STEPS.map((st, i) => (
+          <span key={st} className={i <= step ? "on" : ""} />
         ))}
       </div>
+      <p className={s.stepText}>
+        Step {step + 1} of {STEPS.length}
+      </p>
 
-      {id === "name" && (
-        <label className="field">
-          <span>First name</span>
-          <input className="input" autoFocus maxLength={40} value={p.name} onChange={(e) => set({ name: e.target.value })} />
-        </label>
-      )}
-      {id === "skin" && (
-        <div className="option-list" role="radiogroup">
-          {SKIN.map((o) => (
-            <button key={o.id} role="radio" aria-checked={p.skinType === o.id} className={`option ${p.skinType === o.id ? "on" : ""}`} onClick={() => set({ skinType: o.id })}>
-              <strong>{o.label}</strong>
-              <span>{o.hint}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {id === "experience" && (
-        <div className="option-list" role="radiogroup">
-          {EXPERIENCE.map((o) => (
-            <button key={o.id} role="radio" aria-checked={p.experience === o.id} className={`option ${p.experience === o.id ? "on" : ""}`} onClick={() => set({ experience: o.id })}>
-              <strong>{o.label}</strong>
-              <span>{o.hint}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {id === "vibe" && (
-        <div className="chips">
-          {Object.entries(GLOWUP_STYLES).map(([k, v]) => (
-            <button key={k} aria-pressed={p.vibe.includes(k)} className={`chip ${p.vibe.includes(k) ? "on" : ""}`} onClick={() => toggle("vibe", k)} title={v.blurb}>
-              {v.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {id === "focus" && (
-        <div className="chips">
-          {Object.entries(FOCUS_AREAS).map(([k, v]) => (
-            <button key={k} aria-pressed={p.focusAreas.includes(k)} className={`chip ${p.focusAreas.includes(k) ? "on" : ""}`} onClick={() => toggle("focusAreas", k)}>
-              {v.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <form className="auth-form" onSubmit={submit} noValidate aria-busy={busy}>
+        {id === "name" && (
+          <div className="field">
+            <label htmlFor="onb-name">First name</label>
+            <input
+              id="onb-name"
+              className="input"
+              autoComplete="given-name"
+              autoFocus={step === 0}
+              maxLength={40}
+              value={p.name}
+              onChange={(e) => set({ name: e.target.value })}
+            />
+          </div>
+        )}
+        {id === "skin" && radios("skinType", SKIN, "Skin type")}
+        {id === "experience" && radios("experience", EXPERIENCE, "Experience")}
+        {id === "vibe" && (
+          <div className="chips" role="group" aria-label="Looks you like">
+            {Object.entries(GLOWUP_STYLES).map(([k, v]) => (
+              <button
+                type="button"
+                key={k}
+                aria-pressed={p.vibe.includes(k)}
+                className={`chip ${p.vibe.includes(k) ? "on" : ""}`}
+                onClick={() => toggle("vibe", k)}
+                title={v.blurb}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {id === "focus" && (
+          <div className="chips" role="group" aria-label="Focus areas">
+            {Object.entries(FOCUS_AREAS).map(([k, v]) => (
+              <button
+                type="button"
+                key={k}
+                aria-pressed={p.focusAreas.includes(k)}
+                className={`chip ${p.focusAreas.includes(k) ? "on" : ""}`}
+                onClick={() => toggle("focusAreas", k)}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        )}
 
-      {error && (
-        <p className="auth-error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="row gap auth-nav">
-        {step > 0 && (
-          <button className="btn btn-ghost" onClick={() => setStep(step - 1)}>
-            Back
-          </button>
-        )}
-        {step < STEPS.length - 1 ? (
-          <button className="btn btn-primary grow" disabled={!canNext} onClick={() => setStep(step + 1)}>
-            Next
-          </button>
-        ) : (
-          <button className="btn btn-primary grow" disabled={busy} onClick={finish}>
-            {busy ? "Saving…" : "Start my glow-up"}
-          </button>
-        )}
-      </div>
+        <FormAlert message={error} />
+        <div className="row gap auth-nav">
+          {step > 0 && (
+            <button type="button" className="btn btn-ghost" onClick={() => go(step - 1)} disabled={busy}>
+              Back
+            </button>
+          )}
+          {step < STEPS.length - 1 ? (
+            <button type="submit" className="btn btn-primary grow" aria-disabled={!canNext} style={canNext ? undefined : { opacity: 0.6 }}>
+              Next
+            </button>
+          ) : (
+            <button type="submit" className="btn btn-primary grow" disabled={busy}>
+              {busy ? "Saving…" : "Start my glow-up"}
+            </button>
+          )}
+        </div>
+      </form>
     </AuthShell>
   );
 }

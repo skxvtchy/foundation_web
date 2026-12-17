@@ -5,6 +5,7 @@ import "@/styles/skin.css";
 import "@/styles/home.css";
 import "@/styles/billing.css";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import PageViewTracker from "@/components/analytics/PageViewTracker";
 
 const display = Fraunces({
   variable: "--font-display",
@@ -18,13 +19,13 @@ const sans = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Baddies — AI Glow-up Studio",
+  title: "Baddies — Your skin, but thriving",
   description:
-    "See AI glow-ups on your own face, then get the real makeup products that recreate them. Find your foundation shade and try makeup on a 3D model of your face.",
+    "Scan your face for a skin report and a routine of real products, see AI glow-ups on your own face, and try real makeup shades on your 3D face.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6efe9",
+  themeColor: "#fdf4f2",
   width: "device-width",
   initialScale: 1,
 };
@@ -33,7 +34,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
       <body>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <PageViewTracker />
+          {children}
+        </AuthProvider>
       </body>
     </html>
   );

@@ -2,6 +2,8 @@
 
 import { type Product } from "@/lib/makeup/catalog";
 import type { SkinAnalysis } from "@/lib/makeup/color";
+import { AMAZON_DISCLOSURE } from "@/lib/affiliate";
+import ProductShop from "./home/ProductShop";
 import { IconCheck, IconSparkle } from "./icons";
 
 interface Props {
@@ -28,15 +30,18 @@ export default function ShadeMatch({ skin, appliedId, onApply }: Props) {
             {cap(skin.depth)} skin · {skin.undertone} undertone
           </span>
         </div>
-        <button className={`btn sm ${appliedId === best.id ? "btn-ghost" : "btn-primary"}`} onClick={() => onApply(best)}>
-          {appliedId === best.id ? (
-            <>
-              <IconCheck /> Applied
-            </>
-          ) : (
-            "Try it"
-          )}
-        </button>
+        <div className="shade-match-actions">
+          <button className={`btn sm ${appliedId === best.id ? "btn-ghost" : "btn-primary"}`} onClick={() => onApply(best)}>
+            {appliedId === best.id ? (
+              <>
+                <IconCheck /> Applied
+              </>
+            ) : (
+              "Try it"
+            )}
+          </button>
+          <ProductShop product={best} compact />
+        </div>
       </div>
       {rest.length > 0 && (
         <div className="shade-alts">
@@ -54,6 +59,7 @@ export default function ShadeMatch({ skin, appliedId, onApply }: Props) {
           ))}
         </div>
       )}
+      {best.brand && <p className="disclosure shade-disclosure">{AMAZON_DISCLOSURE}</p>}
     </div>
   );
 }

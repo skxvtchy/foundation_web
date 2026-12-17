@@ -1,6 +1,10 @@
 import { GlowupFailed, GlowupNotConfigured, generateGlowup, glowupConfigured } from "@/lib/server/glowup";
 import { isFocusArea, isGlowupStyle, isHairStyle } from "@/lib/glowup-styles";
 import { requestUser } from "@/lib/supabase/server";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { getQuota, recordGlowup, type Quota } from "@/lib/billing/server";
+import { logServerEvent } from "@/lib/analytics/server";
+import { FREE_GLOWUPS, PLUS_GLOWUPS_PER_MONTH } from "@/lib/plans";
 
 /** Generation plus polling can take a minute or two. */
 export const maxDuration = 180;
@@ -15,8 +19,36 @@ export async function GET() {
 
 /*
  * Each glow-up is a paid generation, so when accounts are set up (Supabase
- * keys present) only signed-in users can create one.
+ * keys present) only signed-in users can create one, within their plan's
+ * quota: FREE_GLOWUPS in total on the free plan, PLUS_GLOWUPS_PER_MONTH per
+ * calendar month on Baddies+. Usage is counted from `glowup_usage`, which
+ * only this route writes (service-role key), and only after a success.
+ * Without Supabase keys (local development) there are no accounts and no quotas.
  */
+
+const monthDay = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" }) : "next month";
+
+function quotaBlocked(quota: Quota) {
+  if (quota.plus) {
+    return Response.json(
+      {
+        error: `You've used all ${PLUS_GLOWUPS_PER_MONTH} glow-ups for this month. Your glow-ups refresh on ${monthDay(quota.resetsAt)}.`,
+        code: "monthly_cap",
+        quota,
+      },
+      { status: 429 },
+    );
+  }
+  return Response.json(
+    {
+      error: `You've used your ${FREE_GLOWUPS} free glow-ups. Join Baddies+ for up to ${PLUS_GLOWUPS_PER_MONTH} a month.`,
+      code: "upgrade",
+      quota,
+    },
+    { status: 402 },
+  );
+}
 
 /** Generate a glow-up of the posted face photo. The photo isn't stored. */
 export async function POST(request: Request) {
@@ -43,8 +75,30 @@ export async function POST(request: Request) {
   if (!isHairStyle(hair)) return Response.json({ error: "Unknown hairstyle." }, { status: 400 });
   if (!areas.every(isFocusArea) || areas.length > 10) return Response.json({ error: "Unknown focus area." }, { status: 400 });
 
+  const userId = auth.user?.id ?? null;
+  const admin = auth.required ? supabaseAdmin() : null;
+  let quota: Quota | null = null;
+  if (auth.required) {
+    if (!admin) {
+      console.error("glow-up: SUPABASE_SERVICE_ROLE_KEY is missing, so quotas can't be checked");
+      return Response.json({ error: "Glow-ups aren't available right now.", code: "not_configured" }, { status: 503 });
+    }
+    try {
+      quota = await getQuota(admin, userId!);
+    } catch (err) {
+      console.error("glow-up quota check failed", err);
+      return Response.json({ error: "We couldn't check your glow-ups. Please try again." }, { status: 503 });
+    }
+    if (quota.remaining <= 0) {
+      await logServerEvent("glowup_quota_blocked", { plus: quota.plus, used: quota.used, limit: quota.limit }, userId);
+      return quotaBlocked(quota);
+    }
+  }
+
   try {
     const result = await generateGlowup(photo, { style, hair, areas });
+    if (admin && userId) await recordGlowup(admin, userId, style, hair);
+    await logServerEvent("glowup_generated", { style, hair, plus: quota?.plus ?? false }, userId);
     return new Response(result.bytes, {
       headers: { "Content-Type": result.type, "Cache-Control": "no-store" },
     });
