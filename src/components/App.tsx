@@ -6,6 +6,7 @@ import { captureFace, fileToCanvas, type FaceScan } from "@/lib/face/capture";
 import { detectImage, loadDetector } from "@/lib/face/detector";
 import Scanner from "./Scanner";
 import Studio from "./Studio";
+import AccountMenu from "./auth/AccountMenu";
 import { IconClose, IconCube, IconLock, IconScan, IconSparkle, IconUpload } from "./icons";
 
 const HeroFace = dynamic(() => import("./HeroFace"), { ssr: false });
@@ -56,16 +57,19 @@ export default function App() {
   return (
     <div className={`app stage-${stage}`}>
       <header className="topbar">
-        <button className="brand" onClick={() => setStage(scan ? "studio" : "home")} aria-label="Foundation home">
+        <button className="brand" onClick={() => setStage(scan ? "studio" : "home")} aria-label="Baddies home">
           <span className="brand-mark" aria-hidden>
-            F
+            B
           </span>
-          <span className="brand-name">Foundation</span>
-          <span className="brand-sub">virtual makeup studio</span>
+          <span className="brand-name">Baddies</span>
+          <span className="brand-sub">AI glow-up studio</span>
         </button>
-        <span className="privacy-pill">
-          <IconLock width={14} height={14} /> On-device &amp; private
-        </span>
+        <div className="topbar-right">
+          <span className="privacy-pill">
+            <IconLock width={14} height={14} /> Your face stays on your device
+          </span>
+          <AccountMenu />
+        </div>
       </header>
 
       {error && (
@@ -82,17 +86,17 @@ export default function App() {
           <section className="hero">
             <div className="hero-copy">
               <span className="eyebrow">
-                <IconSparkle width={14} height={14} /> Scan · Model · Makeup
+                <IconSparkle width={14} height={14} /> Scan · Glow up · Shop the look
               </span>
               <h1>
-                Your face in 3D.
+                Your glow-up,
                 <br />
-                <em>Your makeup, perfected.</em>
+                <em>on your own face.</em>
               </h1>
               <p className="lede">
-                Scan your face with your camera and we&rsquo;ll build a 3D model of it. Find your
-                foundation shade, try on lipstick, blush, liner and full looks — or paint makeup on
-                by hand — and turn the model to see it from every angle.
+                Scan your face and see yourself in full-glam, clean-girl, smoky or red-lip looks — with
+                new hairstyles too. Then get the real products that recreate each look, matched to your
+                skin, and try them on your own 3D face model.
               </p>
               <div className="cta-row">
                 <button
@@ -187,7 +191,7 @@ export default function App() {
 
       {stage === "home" && (
         <footer className="footer">
-          <span>Foundation — a virtual makeup studio.</span>
+          <span>Baddies — your AI glow-up studio.</span>
           <span>Face tracking by MediaPipe · 3D by three.js · Built with Next.js</span>
         </footer>
       )}

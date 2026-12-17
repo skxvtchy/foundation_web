@@ -423,3 +423,64 @@ export function recommendationsToLayers(recs: Recommendation[]): Layers {
   }
   return layers;
 }
+
+/**
+ * Make sure each focus area the user picked has a product in the list, even
+ * if the photo comparison didn't pick it up (e.g. concealer for dark circles).
+ */
+export function ensureFocusProducts(
+  recs: Recommendation[],
+  focus: { label: string; types: readonly ProductType[] }[],
+  products: Product[],
+  skin: SkinAnalysis | null,
+): Recommendation[] {
+  const out = [...recs];
+  const have = new Set(out.map((r) => r.type));
+  const catalog = products.filter((p) => !p.custom);
+  const of = (t: ProductType) => catalog.filter((p) => p.type === t);
+  const named = (t: ProductType, name: string) => of(t).find((p) => p.name === name);
+  const foundation = out.find((r) => r.type === "foundation")?.product ?? skin?.byLine[0] ?? skin?.matches[0];
+  const base = foundation ? hexLab(foundation.shade) : null;
+  const lip = out.find((r) => r.type === "lipstick")?.product;
+
+  const pick = (t: ProductType): { product?: Product; intensity: number; style?: string } => {
+    switch (t) {
+      case "foundation":
+        return { product: foundation, intensity: 0.5 };
+      case "concealer":
+        return { product: base ? closest({ ...base, L: base.L + 4 }, of("concealer")) : of("concealer")[0], intensity: 0.55 };
+      case "contour":
+        return { product: base ? closest({ L: base.L - 16, a: base.a + 4, b: base.b + 6 }, of("contour")) : undefined, intensity: 0.4, style: "sculpt" };
+      case "blush":
+        return { product: named("blush", "Joy"), intensity: 0.4, style: "apples" };
+      case "highlighter":
+        return { product: named("highlighter", "Champagne Pop"), intensity: 0.45, style: "cheeks" };
+      case "brows":
+        return {
+          product: skin?.brow ? closest({ ...skin.brow, L: skin.brow.L + 4 }, of("brows")) : named("brows", "Soft Brown"),
+          intensity: 0.5,
+        };
+      case "mascara":
+        return { product: named("mascara", "Very Black"), intensity: 0.7, style: "volume" };
+      case "eyeliner":
+        return { product: named("eyeliner", "Mad Max Brown"), intensity: 0.7, style: "tight" };
+      case "lipliner":
+        return { product: lip ? closest(hexLab(lip.shade), of("lipliner")) : named("lipliner", "Spice"), intensity: 0.55 };
+      default:
+        return { intensity: 0.5 };
+    }
+  };
+
+  for (const area of focus) {
+    for (const t of area.types) {
+      if (have.has(t)) continue;
+      // Lipstick is a choice, not a fix: liner alone defines the lips.
+      if (t === "lipstick") continue;
+      const { product, intensity, style } = pick(t);
+      if (!product) continue;
+      out.push({ type: t, product, intensity, style: style ?? TYPES[t].styles?.[0].id, why: `For your focus area: ${area.label.toLowerCase()}.` });
+      have.add(t);
+    }
+  }
+  return out.sort((x, y) => LAYER_ORDER.indexOf(x.type) - LAYER_ORDER.indexOf(y.type));
+}

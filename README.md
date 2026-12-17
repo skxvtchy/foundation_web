@@ -1,6 +1,7 @@
-# Foundation — virtual makeup studio
+# Baddies — AI glow-up studio
 
-Scan your face with your camera, get a 3D model of it, and try makeup on that model.
+Scan your face, see AI glow-ups of yourself in different makeup looks and hairstyles, then get
+the real products that recreate each look and try them on a 3D model of your own face.
 
 - **Scan** — a guided camera scan (or a photo upload) tracks 478 points on your face with
   MediaPipe Face Landmarker. It captures automatically once you're centred, front-on and still.
@@ -15,9 +16,15 @@ Scan your face with your camera, get a 3D model of it, and try makeup on that mo
   (in CIELAB), so pores, shading and shine show through: foundation evens tone like a retoucher
   (fine texture kept, blotchiness reduced), concealer lifts dark circles, lipstick follows your
   lips' lines and volume.
-- **Glow-up** — generate a makeup-only glow-up of your own face with Higgsfield AI (opt-in; see
-  below), or use any "after" or inspiration photo. Foundation compares it with your bare scan
-  region by region and lists the real products that get you there, then puts them on your model.
+- **Glow-up** — pick up to four makeup looks (Baddie, Natural, Clean girl, Glass skin, Soft glam,
+  Red lip, Smoky eye, Sunkissed, Berry, Bridal), a hairstyle and the areas to focus on (dark
+  circles, redness, sparse brows…). Higgsfield AI puts each look on *your* face; tap one and
+  Baddies compares it with your bare scan region by region, lists the real products that get you
+  there (always including products for your focus areas), and puts them on your model. Any
+  "after" or inspiration photo works too.
+- **Accounts** — sign up, onboarding (name, skin type, experience, favourite looks, focus
+  areas), sign in, sign out and forgot / reset password, with Supabase Auth. AI glow-ups need an
+  account so nobody else can spend your Higgsfield credits.
 - **Shade match** — samples your skin and finds your closest shade in each foundation brand.
 - **Your own products** — add any product with your own name, colour and finish ("My kit"),
   and save looks. Both are stored in your browser.
@@ -27,8 +34,8 @@ Scan your face with your camera, get a 3D model of it, and try makeup on that mo
   a PNG of any view.
 
 Everything runs in the browser. Photos and scans are never uploaded anywhere, except when you
-tick the box to create an AI glow-up, which sends your scan photo to Higgsfield for that one
-request.
+tick the box to create an AI glow-up, which sends your scan photo to Higgsfield for that request
+(deleted from Higgsfield as soon as the image is back).
 
 ## Run it locally
 
@@ -49,17 +56,34 @@ counts as; on another device use HTTPS. No camera? Use **Upload a photo**.
 `npm run build` download the face model into `public/models` (if that download fails, the
 app loads the model from Google's CDN instead). Both folders are git-ignored.
 
-### AI glow-up (Higgsfield)
+### API keys (`.env.local`)
 
-Set your Higgsfield API key in `.env.local` (git-ignored):
+Copy the template and fill it in. `.env.local` is git-ignored, so keys never get committed.
 
 ```bash
-echo "HIGGSFIELD_API_KEY=your-key" >> .env.local
+cp .env.example .env.local
 ```
 
-The request itself lives in `src/lib/server/glowup.ts` (`callHiggsfield`). It is not connected
-yet: it needs Higgsfield's API reference (endpoint, auth and response format). Until then the
-Glow-up tab says AI glow-up is off, and "Choose a photo" works for any after photo.
+| Variable | Where to get it | Turns on |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API | Accounts |
+| `HF_API_KEY_ID`, `HF_API_KEY_SECRET` | [Higgsfield Console](https://console.higgsfield.ai) → API keys | AI glow-ups |
+
+Restart `npm run dev` after editing it. Without Supabase keys the account pages say accounts are
+off and glow-ups don't need sign-in (handy locally); without Higgsfield keys the Glow-up tab says
+AI is off and "Choose a photo" still works. In production, set the same variables in your host's
+environment settings.
+
+**Supabase setup.** In Authentication → URL Configuration, set the Site URL to your site and add
+`http://localhost:3000/auth/callback` and `https://YOUR-DOMAIN/auth/callback` to the Redirect URLs.
+Sign-up confirmation and password-reset emails link there. Onboarding answers are stored in the
+user's metadata, so no tables or migrations are needed.
+
+**Higgsfield.** Glow-ups use the Qwen Image 3 edit model through Higgsfield's API
+(`src/lib/server/glowup.ts`): upload the scan, submit, poll, download. Each request asks for
+Higgsfield's shortest retention (one hour) and is deleted as soon as the image is downloaded. Each
+look is one paid generation. Consider turning on "Exclude data from training" in the Higgsfield
+console.
 
 Production build:
 
@@ -79,7 +103,9 @@ npm run build && npm start
 | Lab colour math for per-pixel makeup | `src/lib/makeup/pixel.ts` |
 | Real products, looks, styles | `src/lib/makeup/catalog.ts` |
 | Glow-up → product recommendations | `src/lib/makeup/glowup.ts`, `src/components/GlowupPanel.tsx` |
-| Glow-up generation (server) | `src/app/api/glowup/route.ts`, `src/lib/server/glowup.ts` |
+| Glow-up generation (server, Higgsfield) | `src/app/api/glowup/route.ts`, `src/lib/server/glowup.ts` |
+| Looks, hairstyles, focus areas | `src/lib/glowup-styles.ts` |
+| Accounts (Supabase) | `src/lib/supabase/`, `src/components/auth/`, `src/app/{login,signup,forgot-password,onboarding,auth}` |
 | Skin analysis and shade matching (CIELAB) | `src/lib/makeup/color.ts` |
 | 3D viewer (three.js), painting by ray-casting to texture coordinates | `src/components/FaceViewer3D.tsx` |
 | Camera scan flow | `src/components/Scanner.tsx` |

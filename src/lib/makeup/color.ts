@@ -65,7 +65,7 @@ export interface SkinAnalysis {
   matches: Product[];
   /** The closest shade in each foundation line, best line first. */
   byLine: Product[];
-  /** Average colour of the darkest part of the brows (for picking a brow pencil). */
+  /** Average colour of the darkest 15% of the brows (the hairs) (for picking a brow pencil). */
   brow: Lab | null;
 }
 
@@ -214,7 +214,7 @@ function sampleBrows(ctx: CanvasRenderingContext2D, pts: FacePoints): Lab | null
   }
   if (samples.length < 12) return null;
   samples.sort((p, q) => p.L - q.L);
-  const kept = samples.slice(0, Math.max(6, Math.floor(samples.length * 0.35)));
+  const kept = samples.slice(0, Math.max(6, Math.floor(samples.length * 0.15)));
   const n = kept.length;
   return kept.reduce((acc, s) => ({ L: acc.L + s.L / n, a: acc.a + s.a / n, b: acc.b + s.b / n }), { L: 0, a: 0, b: 0 });
 }

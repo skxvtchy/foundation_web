@@ -244,7 +244,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
             // The brow pencil closest to the user's own brows, a touch lighter
             // than the darkest hairs so it fills in rather than draws on.
             product = skin?.brow
-              ? closestTo({ ...skin.brow, L: skin.brow.L + 6 }, ofType)
+              ? closestTo({ ...skin.brow, L: skin.brow.L + 4 }, ofType)
               : ofType.find((p) => p.name === "Soft Brown");
           } else {
             // A concealer a touch lighter than the matched foundation.
@@ -346,7 +346,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
     if (!url) return;
     const a = document.createElement("a");
     a.href = url;
-    a.download = `foundation-look-${view}.png`;
+    a.download = `baddies-look-${view}.png`;
     a.click();
     flashToast("Image saved");
   };

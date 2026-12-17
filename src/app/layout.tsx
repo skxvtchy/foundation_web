@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
+import { AuthProvider } from "@/components/auth/AuthProvider";
 
 const display = Fraunces({
   variable: "--font-display",
@@ -14,9 +15,9 @@ const sans = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Foundation — Virtual Makeup Studio",
+  title: "Baddies — AI Glow-up Studio",
   description:
-    "Scan your face to build a 3D model, find your foundation shade, and try on makeup in your browser. Private and on-device.",
+    "See AI glow-ups on your own face, then get the real makeup products that recreate them. Find your foundation shade and try makeup on a 3D model of your face.",
 };
 
 export const viewport: Viewport = {
@@ -28,7 +29,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
-      <body>{children}</body>
+      <body>
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }
