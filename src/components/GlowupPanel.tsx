@@ -30,7 +30,8 @@ import ProductShop from "./home/ProductShop";
 import { AMAZON_DISCLOSURE } from "@/lib/affiliate";
 import { IconCheck, IconSparkle, IconUpload } from "./icons";
 import UpgradeCard from "./billing/UpgradeCard";
-import { fetchQuota, type Quota } from "@/lib/billing/client";
+import { fetchQuota, startCheckout, type Quota } from "@/lib/billing/client";
+import { PLUS_GLOWUPS_PER_MONTH, PLUS_PRICE_LABEL } from "@/lib/plans";
 
 interface Props {
   scan: FaceScan;
@@ -77,6 +78,7 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
   /** Set when the server says the free glow-ups are used up. */
   const [upgrade, setUpgrade] = useState("");
   const [quota, setQuota] = useState<Quota | null>(null);
+  const [upgrading, setUpgrading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [bareUrl] = useState(() => scan.image.toDataURL("image/jpeg", 0.9));
   const urls = useRef<string[]>([]);
@@ -153,7 +155,10 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
       const res = await fetch("/api/glowup", { method: "POST", body: form, headers });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
-        if (res.status === 402 && j.code === "upgrade") setUpgrade(j.error ?? "Upgrade to Baddies+ for more glow-ups.");
+        if (res.status === 402 && j.code === "upgrade") {
+          setUpgrade(j.error ?? "Upgrade to Baddies+ for more glow-ups.");
+          if (j.quota) setQuota(j.quota);
+        }
         throw new Error(j.error ?? "The glow-up couldn't be created.");
       }
       const blob = await res.blob();
@@ -288,16 +293,40 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
                 as the images are made. Everything else stays on this device.
               </span>
             </label>
-            <button
-              className="btn btn-primary full"
-              disabled={!consent || working || !picked.length || available === false}
-              onClick={generate}
-            >
-              <IconSparkle />{" "}
-              {working
-                ? "Creating your glow-ups…"
-                : `Create ${picked.length > 1 ? `${picked.length} glow-ups` : "my glow-up"}`}
-            </button>
+            {quota && !quota.plus && quota.remaining <= 0 ? (
+              <>
+                <button
+                  className="btn btn-primary full"
+                  disabled={upgrading}
+                  onClick={async () => {
+                    setUpgrading(true);
+                    try {
+                      await startCheckout(auth.session);
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "Checkout couldn't start. Please try again.");
+                      setUpgrading(false);
+                    }
+                  }}
+                >
+                  <IconSparkle /> {upgrading ? "Opening checkout…" : `Subscribe to continue · ${PLUS_PRICE_LABEL}`}
+                </button>
+                <p className="muted small">
+                  You&rsquo;ve used your free glow-ups. Baddies+ gives you up to {PLUS_GLOWUPS_PER_MONTH} a month and skin progress tracking.
+                  Cancel any time.
+                </p>
+              </>
+            ) : (
+              <button
+                className="btn btn-primary full"
+                disabled={!consent || working || !picked.length || available === false}
+                onClick={generate}
+              >
+                <IconSparkle />{" "}
+                {working
+                  ? "Creating your glow-ups…"
+                  : `Create ${picked.length > 1 ? `${picked.length} glow-ups` : "my glow-up"}`}
+              </button>
+            )}
             {quota && (
               <p className="muted small">
                 {quota.remaining} of {quota.limit} glow-ups left{quota.period === "month" ? " this month" : ""}.

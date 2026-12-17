@@ -8,9 +8,10 @@ import { useAuth } from "./AuthProvider";
 export default function AccountMenu() {
   const { configured, loading, user, profile, signOut } = useAuth();
   const [busy, setBusy] = useState(false);
-  // Nothing until the session is known: identical on server and client, so no hydration mismatch.
-  if (!configured || loading) return null;
-  if (!user) {
+  // While the session loads, render nothing: identical on server and client (no hydration mismatch).
+  // Without Supabase keys the buttons still show; the pages explain how to switch accounts on.
+  if (configured && loading) return null;
+  if (!configured || !user) {
     return (
       <nav className="account" aria-label="Account">
         <Link className="btn btn-ghost sm" href="/login">

@@ -30,6 +30,9 @@ import KitPanel from "./KitPanel";
 import ShadeMatch from "./ShadeMatch";
 import GlowupPanel from "./GlowupPanel";
 import SkinPanel from "./skin/SkinPanel";
+import Link from "next/link";
+import { useAuth } from "./auth/AuthProvider";
+import { LOOK_PRESETS } from "@/lib/makeup/catalog";
 import BrushPanel, { BRUSH_PRESETS, type BrushSettings } from "./BrushPanel";
 import {
   IconBrush,
@@ -94,6 +97,7 @@ interface Props {
 }
 
 export default function Studio({ scan, onRescan, onUpload }: Props) {
+  const auth = useAuth();
   const [renderer] = useState(() => {
     const r = new MakeupRenderer();
     r.setBase(scan.image, scan.image.width, scan.image.height, scan.landmarks);
@@ -261,6 +265,47 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
     },
     [products, skin],
   );
+
+  // ---- Look previews: every ready-made look rendered on the user's own photo ----
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let cancelled = false;
+    const r = new MakeupRenderer();
+    const size = 420;
+    r.setBase(scan.image, size, size, scan.landmarks);
+    // Crop to the face so the makeup is visible in a small card.
+    let minX = 1, minY = 1, maxX = 0, maxY = 0;
+    for (const l of scan.landmarks.slice(0, 468)) {
+      minX = Math.min(minX, l.x); maxX = Math.max(maxX, l.x);
+      minY = Math.min(minY, l.y); maxY = Math.max(maxY, l.y);
+    }
+    const w = (maxX - minX) * 1.12;
+    const h = (maxY - minY) * 1.08;
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const crop = { x: (cx - w / 2) * size, y: (cy - h / 2) * size, w: w * size, h: h * size };
+    const thumb = document.createElement("canvas");
+    thumb.width = 240;
+    thumb.height = Math.round((240 * crop.h) / crop.w);
+    const tc = thumb.getContext("2d")!;
+    let i = 0;
+    const next = () => {
+      if (cancelled || i >= LOOK_PRESETS.length) return;
+      const preset = LOOK_PRESETS[i++];
+      r.renderLayers(resolvePreset(preset), productMap);
+      r.renderStrokes([]);
+      tc.drawImage(r.output, crop.x, crop.y, crop.w, crop.h, 0, 0, thumb.width, thumb.height);
+      const url = thumb.toDataURL("image/jpeg", 0.85);
+      setPreviews((p) => ({ ...p, [preset.id]: url }));
+      // Yield between looks so the studio stays responsive.
+      window.setTimeout(next, 16);
+    };
+    const start = window.setTimeout(next, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(start);
+    };
+  }, [scan, resolvePreset, productMap]);
 
   // ---- Painting ----------------------------------------------------------
   const activeStroke = useRef<Stroke | null>(null);
@@ -504,6 +549,17 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
               <IconUpload /> New photo
             </button>
           </div>
+          {auth.configured && !auth.loading && !auth.user && (
+            <div className="join-card">
+              <div>
+                <strong>Save your skin report</strong>
+                <span>Free account: 3 AI glow-ups, your routine and progress, saved.</span>
+              </div>
+              <Link className="btn btn-primary sm" href="/signup">
+                Sign up free
+              </Link>
+            </div>
+          )}
           {skin && (
             <ShadeMatch
               skin={skin}
@@ -568,6 +624,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
           {tab === "looks" && (
             <LooksPanel
               saved={saved}
+              previews={previews}
               hasLayers={hasLayers}
               onPreset={(preset) => {
                 setLayers(resolvePreset(preset));

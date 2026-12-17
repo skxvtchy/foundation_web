@@ -6,6 +6,7 @@ import "@/styles/home.css";
 import "@/styles/billing.css";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import PageViewTracker from "@/components/analytics/PageViewTracker";
+import SetupChecklist from "@/components/dev/SetupChecklist";
 
 const display = Fraunces({
   variable: "--font-display",
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AuthProvider>
           <PageViewTracker />
           {children}
+          <SetupChecklist />
         </AuthProvider>
       </body>
     </html>
