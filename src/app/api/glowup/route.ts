@@ -1,4 +1,4 @@
-import { GlowupFailed, GlowupNotConfigured, generateGlowup, glowupConfigured } from "@/lib/server/glowup";
+import { GlowupFailed, GlowupNotConfigured, GlowupSetupError, generateGlowup, glowupConfigured } from "@/lib/server/glowup";
 import { isFocusArea, isGlowupStyle, isHairStyle } from "@/lib/glowup-styles";
 import { requestUser } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -107,7 +107,19 @@ export async function POST(request: Request) {
       return Response.json({ error: err.message, code: "not_configured" }, { status: 501 });
     }
     if (err instanceof GlowupFailed) return Response.json({ error: err.message }, { status: 422 });
-    console.error("glow-up failed", err);
-    return Response.json({ error: "The glow-up couldn't be created. Please try again." }, { status: 502 });
+    console.error("glow-up failed:", err instanceof Error ? err.message : err);
+    // While developing, show the real reason; visitors on the live site get a plain message.
+    const dev = process.env.NODE_ENV !== "production";
+    const reason = err instanceof Error ? err.message : String(err);
+    if (err instanceof GlowupSetupError) {
+      return Response.json(
+        { error: dev ? reason : "AI glow-ups are unavailable right now. Please try again later.", code: "setup" },
+        { status: 503 },
+      );
+    }
+    return Response.json(
+      { error: dev ? `The glow-up couldn't be created: ${reason}` : "The glow-up couldn't be created. Please try again." },
+      { status: 502 },
+    );
   }
 }

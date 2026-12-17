@@ -52,6 +52,8 @@ const NEGATIVE =
 export class GlowupNotConfigured extends Error {}
 /** A failure worth showing the user as-is (e.g. moderation). */
 export class GlowupFailed extends Error {}
+/** A problem with the site's Higgsfield account (key, credits): for the site owner, not the visitor. */
+export class GlowupSetupError extends Error {}
 
 export interface GlowupResult {
   bytes: ArrayBuffer;
@@ -80,7 +82,14 @@ async function hf(path: string, auth: string, init: RequestInit = {}) {
     headers: { Authorization: auth, ...(init.headers ?? {}) },
     cache: "no-store",
   });
-  if (res.status === 401) throw new Error("Higgsfield rejected the API credentials (401).");
+  if (res.status === 401 || res.status === 403) {
+    throw new GlowupSetupError(
+      `Higgsfield rejected the API key (${res.status}). Check HF_API_KEY_ID and HF_API_KEY_SECRET in .env.local: no quotes or spaces, ID and secret not swapped.`,
+    );
+  }
+  if (res.status === 402) {
+    throw new GlowupSetupError("Not enough Higgsfield credits (402). Add credits at console.higgsfield.ai.");
+  }
   return res;
 }
 
@@ -121,7 +130,10 @@ async function callHiggsfield(auth: string, photo: Blob, prompt: string): Promis
   if (!submit.ok) {
     const detail = await submit.text();
     if ([404, 423, 503].includes(submit.status)) throw new GlowupFailed("The glow-up model isn't available right now. Please try again later.");
-    throw new Error(`Submit failed (${submit.status}): ${detail}`);
+    if (submit.status === 422 || submit.status === 400) {
+      throw new GlowupSetupError(`Higgsfield refused the request (${submit.status}): ${detail.slice(0, 400)}`);
+    }
+    throw new Error(`Submit failed (${submit.status}): ${detail.slice(0, 400)}`);
   }
   const job = (await submit.json()) as { request_id: string; status_url: string };
 
