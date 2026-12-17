@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
+import "@/styles/skin.css";
+import "@/styles/home.css";
+import "@/styles/billing.css";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 
 const display = Fraunces({

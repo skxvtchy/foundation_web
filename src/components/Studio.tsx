@@ -29,6 +29,7 @@ import LooksPanel from "./LooksPanel";
 import KitPanel from "./KitPanel";
 import ShadeMatch from "./ShadeMatch";
 import GlowupPanel from "./GlowupPanel";
+import SkinPanel from "./skin/SkinPanel";
 import BrushPanel, { BRUSH_PRESETS, type BrushSettings } from "./BrushPanel";
 import {
   IconBrush,
@@ -49,7 +50,7 @@ import {
 } from "./icons";
 
 type View = "3d" | "photo" | "live";
-type Tab = Category | "glowup" | "looks" | "kit";
+type Tab = Category | "skin" | "glowup" | "looks" | "kit";
 
 interface History {
   past: Look[];
@@ -107,7 +108,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
   const [hist, dispatch] = useReducer(historyReducer, { past: [], present: EMPTY_LOOK, future: [], at: 0 });
   const look = hist.present;
   const [view, setView] = useState<View>("3d");
-  const [tab, setTab] = useState<Tab>("glowup");
+  const [tab, setTab] = useState<Tab>("skin");
   const [focusType, setFocusType] = useState<ProductType | null>(null);
   const [wireframe, setWireframe] = useState(false);
   const [compare, setCompare] = useState(false);
@@ -554,7 +555,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
         </div>
 
         <div className="tabs" role="tablist" aria-label="Product categories">
-          {[{ id: "glowup" as const, label: "Glow-up" }, ...CATEGORIES, { id: "looks" as const, label: "Looks" }, { id: "kit" as const, label: "My kit" }].map((c) => (
+          {[{ id: "skin" as const, label: "Skin" }, { id: "glowup" as const, label: "Glow-up" }, ...CATEGORIES, { id: "looks" as const, label: "Looks" }, { id: "kit" as const, label: "My kit" }].map((c) => (
             <button
               key={c.id}
               role="tab"
@@ -574,6 +575,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
         </div>
 
         <div className="panel-body">
+          {tab === "skin" && <SkinPanel scan={scan} />}
           {tab === "glowup" && (
             <GlowupPanel
               scan={scan}
