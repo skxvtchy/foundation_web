@@ -1,6 +1,18 @@
 # Baddies — going live
 
-Everything the site needs from outside services, in the order to do it. Put every
+Everything the site needs from outside services, in the order to do it.
+
+**Fast path:** fill in the keys in `.env.local`, then run
+
+```bash
+npm run setup
+```
+
+It creates the Supabase tables (needs `SUPABASE_DB_URL`), and in Stripe the Baddies+ product, the
+monthly price, the Customer Portal settings and, once `NEXT_PUBLIC_SITE_URL` is your live https
+address, the webhook. It writes `STRIPE_PRICE_ID` and `STRIPE_WEBHOOK_SECRET` into `.env.local`
+for you, never prints secrets, and is safe to run again. Then do the two Supabase Auth settings in
+step 1.5 below by hand and restart `npm run dev`. The rest of this page explains each piece. Put every
 key in `.env.local` for local development (`cp .env.example .env.local`; it's
 git-ignored) and in your host's environment variables for production. Restart
 the server after changing them.
@@ -16,8 +28,9 @@ others are **server-only**: never rename them with `NEXT_PUBLIC_`.
    - anon / *publishable* key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - service_role / *secret* key → `SUPABASE_SERVICE_ROLE_KEY` (server-only; it
      bypasses Row Level Security)
-3. **SQL Editor**: run `supabase/migrations/001_billing.sql`, then
-   `supabase/migrations/002_analytics.sql`. Both are safe to re-run.
+3. **Tables**: `npm run setup` applies every file in `supabase/migrations/` (set
+   `SUPABASE_DB_URL` from **Connect → Session pooler → URI**). Or paste each file into the
+   **SQL Editor** in order and run it. All are safe to re-run.
 4. **Authentication → Sign In / Providers → Email**: keep **Confirm email ON**.
    The admin dashboard trusts confirmed emails only; with confirmation off,
    anyone could sign up with an admin's address.
