@@ -21,7 +21,7 @@ import {
 } from "../face/landmarks";
 import type { AppliedProduct, Finish, Layers, Product, ProductType, Stroke } from "./catalog";
 import { LAYER_ORDER } from "./catalog";
-import { luminance, rgba } from "./color";
+import { fromLab, hash2, hexLab, meanLab, smooth, toLab, type Lab } from "./pixel";
 
 type Ctx = CanvasRenderingContext2D;
 type Draw = (ctx: Ctx) => void;
@@ -74,25 +74,25 @@ const roughFor = (finish: Finish): number =>
 /**
  * Paints makeup onto a face photo using the face's landmarks.
  *
- * Every product is drawn as a soft-edged region (a feathered mask) filled with
- * colour through a blend mode that keeps the skin's texture, the same way
- * makeup sits on skin rather than covering it like paint. The renderer also
- * produces a roughness map so glossy and shimmery products catch the light on
- * the 3D model.
+ * Every product covers a soft-edged region (a feathered mask) and changes the
+ * colour of the skin under it in CIELAB, relative to that skin, so pores,
+ * shading and highlights survive: makeup sitting on a face, not paint on a
+ * picture. Liner, lashes and brow hairs are drawn as fine shapes on top. The renderer also
+ * produces a roughness map (how glossy each area is) for any lit view.
  */
 export class MakeupRenderer {
   readonly output: HTMLCanvasElement;
   readonly roughness: HTMLCanvasElement;
   readonly base: HTMLCanvasElement;
-  private readonly blurred: HTMLCanvasElement;
   /** Base + product layers, before any brush strokes. */
   private readonly layered: HTMLCanvasElement;
   /** Base + layers + committed strokes. */
   private readonly committed: HTMLCanvasElement;
   private readonly pool: HTMLCanvasElement[] = [];
-  private sparkle: CanvasPattern | null = null;
   private face: FacePoints | null = null;
   private up: Pt = { x: 0, y: -1 };
+  /** Mean bare-skin colour (Lab) of the current photo. */
+  private skin: Lab | null = null;
   private width = 0;
   private height = 0;
   private listeners = new Set<() => void>();
@@ -102,7 +102,6 @@ export class MakeupRenderer {
     this.output = make();
     this.roughness = make();
     this.base = make();
-    this.blurred = make();
     this.layered = make();
     this.committed = make();
   }
@@ -126,7 +125,7 @@ export class MakeupRenderer {
   /** Set the photo (or video frame) and its landmarks. */
   setBase(source: CanvasImageSource, width: number, height: number, landmarks: NormLandmark[]) {
     if (this.width !== width || this.height !== height) {
-      for (const c of [this.output, this.roughness, this.base, this.blurred, this.layered, this.committed]) {
+      for (const c of [this.output, this.roughness, this.base, this.layered, this.committed]) {
         c.width = width;
         c.height = height;
       }
@@ -138,10 +137,7 @@ export class MakeupRenderer {
     b.drawImage(source, 0, 0, width, height);
     this.face = new FacePoints(landmarks, width, height);
     this.up = norm(sub(this.face.at(10), this.face.at(152)));
-
-    const blur = ctx2d(this.blurred);
-    blur.clearRect(0, 0, width, height);
-    this.blurDraw(blur, this.base, this.face.fw * 0.012);
+    this.skin = this.sampleSkin();
   }
 
   /** Render product layers, then strokes. */
@@ -315,23 +311,156 @@ export class MakeupRenderer {
     ctx.fillRect(0, 0, this.width, this.height);
   };
 
-  private sparkles = (ctx: Ctx) => {
-    if (!this.sparkle) this.sparkle = makeSparkle(ctx);
-    if (!this.sparkle) return;
-    ctx.fillStyle = this.sparkle;
-    ctx.fillRect(0, 0, this.width, this.height);
-  };
-
-  /** Photo highlights only (for wet-look gloss). */
-  private specular = (ctx: Ctx) => {
-    if (!canvasFilterSupported()) return;
-    ctx.filter = "grayscale(1) brightness(0.86) contrast(4.2)";
-    ctx.drawImage(this.base, 0, 0);
-    ctx.filter = "none";
-  };
-
   private roughen(rough: Ctx, mask: Mask, value: number, alpha: number) {
     this.composite(rough, mask, this.solid(gray(value)), "source-over", alpha);
+  }
+
+  // -------------------------------------------------------------------------
+  // Pixel operations (Lab colour, keeps the photo's texture and shading)
+  // -------------------------------------------------------------------------
+
+  /** A mask's alpha, optionally times shapes painted through it, as numbers. */
+  private field(mask: Mask, paint?: Draw): Field {
+    const { w, h } = mask;
+    let src = mask.canvas;
+    if (paint) {
+      const e = this.slot(2, w, h);
+      const ec = ctx2d(e);
+      ec.setTransform(1, 0, 0, 1, -mask.x, -mask.y);
+      paint(ec);
+      ec.setTransform(1, 0, 0, 1, 0, 0);
+      ec.globalCompositeOperation = "destination-in";
+      ec.drawImage(mask.canvas, 0, 0);
+      ec.globalCompositeOperation = "source-over";
+      src = e;
+    }
+    const d = ctx2d(src).getImageData(0, 0, w, h).data;
+    const alpha = new Float32Array(w * h);
+    for (let p = 0; p < alpha.length; p++) alpha[p] = d[p * 4 + 3] / 255;
+    return { x: mask.x, y: mask.y, w, h, alpha };
+  }
+
+  /** Add k × src into dst where their rectangles overlap. */
+  private addField(dst: Field, src: Field, k: number) {
+    for (let y = 0; y < src.h; y++) {
+      const dy = src.y + y - dst.y;
+      if (dy < 0 || dy >= dst.h) continue;
+      for (let x = 0; x < src.w; x++) {
+        const dx = src.x + x - dst.x;
+        if (dx < 0 || dx >= dst.w) continue;
+        const q = dy * dst.w + dx;
+        dst.alpha[q] = Math.min(1, dst.alpha[q] + src.alpha[y * src.w + x] * k);
+      }
+    }
+  }
+
+  /** The current layered image, blurred, over a rectangle. */
+  private blurredData(r: Rect, radius: number): Uint8ClampedArray {
+    const c = this.slot(5, r.w, r.h);
+    const cc = ctx2d(c);
+    this.blurDraw(cc, this.layered, radius, -r.x, -r.y);
+    return cc.getImageData(0, 0, r.w, r.h).data;
+  }
+
+  /**
+   * Shift the colour of skin toward a product's colour, the way a sheer
+   * product does: the shift is relative to the skin underneath, so shading,
+   * pores and highlights all survive. Lightening is damped (pigment on skin
+   * darkens and tints far more readily than it lightens).
+   */
+  private tint(target: Ctx, f: Field, shade: Lab, o: TintOpts) {
+    if (o.amount <= 0.001) return;
+    const img = target.getImageData(f.x, f.y, f.w, f.h);
+    const d = img.data;
+    const ref = o.ref ?? meanLab(d, f.alpha);
+    if (!ref) return;
+    let dL = shade.L - ref.L;
+    dL = dL > 0 ? dL * (o.kLup ?? 0.3) : dL * (o.kL ?? 0.9);
+    if (o.maxL !== undefined) dL = Math.min(dL, o.maxL);
+    const kAB = o.kAB ?? 1;
+    const da = (shade.a - ref.a) * kAB;
+    const db = (shade.b - ref.b) * kAB;
+    const lab = new Float32Array(3);
+    const { alpha, w: fw } = f;
+    for (let p = 0; p < alpha.length; p++) {
+      const w = alpha[p] * o.amount;
+      if (w < 0.003) continue;
+      const i = p * 4;
+      toLab(d, i, lab);
+      let L = lab[0] + dL * w;
+      if (o.sheen) L += w * o.sheen * smooth(-6, 12, lab[0] - ref.L) * (1 - L / 110);
+      if (o.sparkle) {
+        const h = hash2(f.x + (p % fw), f.y + ((p / fw) | 0));
+        if (h > 0.982) L += w * o.sparkle * ((h - 0.982) / 0.018) * (100 - L) * 0.55;
+      }
+      fromLab(L, lab[1] + da * w, lab[2] + db * w, d, i);
+    }
+    target.putImageData(img, f.x, f.y);
+  }
+
+  /**
+   * Replace colour, as an opaque product (lipstick) does, keeping a share of
+   * the lightness variation so the lips keep their lines, volume and shine.
+   */
+  private recolor(target: Ctx, f: Field, shade: Lab, o: RecolorOpts) {
+    if (o.amount <= 0.001) return;
+    const img = target.getImageData(f.x, f.y, f.w, f.h);
+    const d = img.data;
+    const mean = meanLab(d, f.alpha, 0.3) ?? meanLab(d, f.alpha);
+    if (!mean) return;
+    const lab = new Float32Array(3);
+    const { alpha, w: fw } = f;
+    for (let p = 0; p < alpha.length; p++) {
+      const w = alpha[p] * o.amount;
+      if (w < 0.003) continue;
+      const i = p * 4;
+      toLab(d, i, lab);
+      let dl = lab[0] - mean.L;
+      if (dl > 0) dl *= o.highlightKeep;
+      let L = shade.L + dl * o.contrast;
+      if (o.gloss) L += o.gloss * Math.max(0, lab[0] - mean.L - 3) * 1.4;
+      if (o.sparkle) {
+        const h = hash2(f.x + (p % fw), f.y + ((p / fw) | 0));
+        if (h > 0.975) L += o.sparkle * ((h - 0.975) / 0.025) * (100 - L) * 0.5;
+      }
+      const A = shade.a + (lab[1] - mean.a) * 0.25;
+      const B = shade.b + (lab[2] - mean.b) * 0.25;
+      fromLab(
+        lab[0] + (Math.min(100, L) - lab[0]) * w,
+        lab[1] + (A - lab[1]) * w,
+        lab[2] + (B - lab[2]) * w,
+        d,
+        i,
+      );
+    }
+    target.putImageData(img, f.x, f.y);
+  }
+
+  /** Mean skin colour from both cheeks and the forehead of the bare photo. */
+  private sampleSkin(): Lab | null {
+    const face = this.face!;
+    const r = Math.max(2, Math.round(face.fw * 0.03));
+    const centers = [
+      face.at(FOREHEAD_CENTER),
+      ...SIDES.map((s) => lerp(face.at(s.cheekApple[0]), face.at(s.cheekApple[1]), 0.6)),
+    ];
+    const ctx = ctx2d(this.base);
+    const lab = new Float32Array(3);
+    const all: [number, number, number][] = [];
+    for (const c of centers) {
+      const rect = this.clampRect({ x: c.x - r, y: c.y - r, w: r * 2, h: r * 2 });
+      if (!rect) continue;
+      const d = ctx.getImageData(rect.x, rect.y, rect.w, rect.h).data;
+      for (let i = 0; i < d.length; i += 8) {
+        toLab(d, i, lab);
+        all.push([lab[0], lab[1], lab[2]]);
+      }
+    }
+    if (all.length < 8) return null;
+    all.sort((p, q) => p[0] - q[0]);
+    const kept = all.slice(Math.floor(all.length * 0.2), Math.ceil(all.length * 0.8));
+    const n = kept.length;
+    return kept.reduce((m, s) => ({ L: m.L + s[0] / n, a: m.a + s[1] / n, b: m.b + s[2] / n }), { L: 0, a: 0, b: 0 });
   }
 
   // -------------------------------------------------------------------------
@@ -390,6 +519,14 @@ export class MakeupRenderer {
     return [...this.f.pick(side.browUpper), ...this.f.pick(side.browLower).reverse()];
   }
 
+  /**
+   * Foundation, as a retoucher would do it: separate the skin into fine
+   * texture (pores), mid-scale unevenness (blotches, redness, shadows under
+   * the eyes) and large-scale shading. Fine texture mostly stays, unevenness
+   * is evened out with coverage, shading stays, and the whole thing shifts
+   * toward the foundation's colour relative to the skin. Hair, glasses and
+   * anything else that isn't skin are left alone.
+   */
   private foundation({ product, a, out, rough }: ProductArgs) {
     const { fw } = this.f;
     const oval = this.ovalPts(0.985);
@@ -415,43 +552,109 @@ export class MakeupRenderer {
       },
     );
     if (!mask) return;
-    this.composite(out, mask, (c) => c.drawImage(this.blurred, 0, 0), "source-over", a * 0.6);
-    this.composite(out, mask, this.solid(product.shade), "source-over", a * 0.26);
-    this.composite(out, mask, this.solid(product.shade), "soft-light", a * 0.4);
     this.roughen(rough, mask, roughFor(product.finish), a * 0.8);
+    const ref = this.skin;
+    if (!ref) return;
+
+    const f = this.field(mask);
+    const img = out.getImageData(f.x, f.y, f.w, f.h);
+    const d = img.data;
+    const fine = this.blurredData(f, Math.max(0.8, fw * 0.0045));
+    const broad = this.blurredData(f, fw * 0.03);
+    const shade = hexLab(product.shade);
+    const cov = Math.min(1, a * 1.1);
+    const shiftL = (shade.L - ref.L) * 0.4 * cov;
+    const shiftA = (shade.a - ref.a) * 0.5 * cov;
+    const shiftB = (shade.b - ref.b) * 0.5 * cov;
+    const midKeep = 1 - 0.7 * cov;
+    const texKeep = 1 - 0.3 * cov;
+    const matte = product.finish === "matte";
+    const dewy = product.finish === "dewy";
+    const P = new Float32Array(3);
+    const S = new Float32Array(3);
+    const G = new Float32Array(3);
+    for (let p = 0; p < f.alpha.length; p++) {
+      const m = f.alpha[p];
+      if (m < 0.003) continue;
+      const i = p * 4;
+      toLab(broad, i, G);
+      // Is this skin? Compare the local average with the skin reference.
+      const chroma = Math.hypot(G[1] - ref.a, G[2] - ref.b);
+      const gate = (1 - smooth(10, 22, chroma)) * (1 - smooth(22, 38, Math.abs(G[0] - ref.L)));
+      const w = m * gate;
+      if (w < 0.003) continue;
+      toLab(d, i, P);
+      toLab(fine, i, S);
+      let tex = P[0] - S[0];
+      if (matte && tex > 0) tex *= 1 - 0.45 * cov; // knock back shine
+      // Even out large-scale redness a little, too (around the nose, cheeks).
+      const red = Math.max(0, G[1] - ref.a) * 0.35 * cov;
+      let L = G[0] + shiftL + (S[0] - G[0]) * midKeep + tex * texKeep;
+      if (dewy) L += cov * 5 * smooth(0, 12, G[0] - ref.L);
+      // Lift shadows slightly: foundation reflects more light than bare skin.
+      L += cov * 0.12 * Math.max(0, ref.L - G[0]);
+      const A = G[1] + shiftA - red + (S[1] - G[1]) * midKeep + (P[1] - S[1]) * texKeep;
+      const B = G[2] + shiftB + (S[2] - G[2]) * midKeep + (P[2] - S[2]) * texKeep;
+      fromLab(P[0] + (L - P[0]) * w, P[1] + (A - P[1]) * w, P[2] + (B - P[2]) * w, d, i);
+    }
+    out.putImageData(img, f.x, f.y);
   }
 
+  /** Lifts dark circles to the cheek's lightness and neutralises their colour. */
   private concealer({ product, a, out }: ProductArgs) {
     const { fw } = this.f;
+    const ref = this.skin;
+    if (!ref) return;
+    const shade = hexLab(product.shade);
     for (const s of SIDES) {
       const lower = this.f.pick(s.lowerLid);
       const under = this.f.pick(s.underEye);
-      // Push the lower edge down a touch for a soft crescent.
+      // Push the lower edge down for a soft inverted triangle.
       const c0 = centroid(lower);
-      const crescent = under.map((p) => add(p, sub(p, c0), 0.15));
+      const crescent = under.map((p) => add(p, sub(p, c0), 0.35));
       const poly = [...lower, ...crescent.reverse()];
       const mask = this.mask(
         boundsOf(poly),
-        fw * 0.022,
+        fw * 0.026,
         (c) => {
           c.beginPath();
           traceClosed(c, poly);
           c.fill();
         },
         {
-          feather: fw * 0.004,
+          feather: fw * 0.006,
           draw: (c) => {
             c.beginPath();
-            traceClosed(c, scaleAbout(this.f.pick(s.eye), 1.05));
+            traceClosed(c, scaleAbout(this.f.pick(s.eye), 1.12));
             c.fill();
           },
         },
       );
       if (!mask) continue;
-      this.composite(out, mask, (c) => c.drawImage(this.blurred, 0, 0), "source-over", a * 0.5);
-      this.composite(out, mask, this.solid(product.shade), "source-over", a * 0.3);
-      this.composite(out, mask, this.solid(product.shade), "soft-light", a * 0.4);
-      this.composite(out, mask, this.solid(product.shade), "screen", a * 0.12);
+      const f = this.field(mask);
+      const img = out.getImageData(f.x, f.y, f.w, f.h);
+      const d = img.data;
+      const broad = this.blurredData(f, fw * 0.02);
+      const cov = Math.min(1, a * 1.15);
+      const target = { L: ref.L + 2 + (shade.L - ref.L) * 0.25, a: ref.a + (shade.a - ref.a) * 0.3, b: ref.b + (shade.b - ref.b) * 0.3 };
+      const P = new Float32Array(3);
+      const G = new Float32Array(3);
+      for (let p = 0; p < f.alpha.length; p++) {
+        const w = f.alpha[p] * cov;
+        if (w < 0.003) continue;
+        const i = p * 4;
+        toLab(d, i, P);
+        toLab(broad, i, G);
+        const lift = Math.max(0, target.L - G[0]) * 0.9;
+        fromLab(
+          P[0] + lift * w,
+          P[1] + (target.a - G[1]) * 0.6 * w,
+          P[2] + (target.b - G[2]) * 0.6 * w,
+          d,
+          i,
+        );
+      }
+      out.putImageData(img, f.x, f.y);
     }
   }
 
@@ -469,9 +672,9 @@ export class MakeupRenderer {
       }
     }
     const paint = (c: Ctx) =>
-      this.softShapes(c, mask, fw * 0.04, (t) => {
-        t.strokeStyle = product.shade;
-        t.lineWidth = fw * 0.075;
+      this.softShapes(c, mask, fw * 0.045, (t) => {
+        t.strokeStyle = "#fff";
+        t.lineWidth = fw * 0.07;
         t.lineCap = "round";
         t.lineJoin = "round";
         for (const l of lines) {
@@ -480,8 +683,14 @@ export class MakeupRenderer {
           t.stroke();
         }
       });
-    this.composite(out, mask, paint, "multiply", a * 0.65);
-    this.composite(out, mask, paint, "source-over", a * 0.14);
+    // Contour only ever deepens; a shade lighter than the skin still shades a little.
+    this.tint(out, this.field(mask, paint), hexLab(product.shade), {
+      amount: a * 0.9,
+      kL: 0.85,
+      maxL: -7,
+      kAB: 0.55,
+      ref: this.skin ?? undefined,
+    });
     if (product.finish !== "matte") this.roughen(rough, mask, roughFor(product.finish), a * 0.5);
   }
 
@@ -506,8 +715,8 @@ export class MakeupRenderer {
         ry = fw * 0.07;
       } else {
         C = lerp(A, B, 0.45);
-        rx = fw * 0.105;
-        ry = fw * 0.085;
+        rx = fw * 0.135;
+        ry = fw * 0.1;
       }
       const angle = Math.atan2(T.y - C.y, T.x - C.x);
       return { C, rx, ry, angle };
@@ -519,9 +728,10 @@ export class MakeupRenderer {
         c.rotate(angle);
         c.scale(1, ry / rx);
         const g = c.createRadialGradient(0, 0, 0, 0, 0, rx);
-        g.addColorStop(0, rgba(product.shade, 1));
-        g.addColorStop(0.45, rgba(product.shade, 0.7));
-        g.addColorStop(1, rgba(product.shade, 0));
+        g.addColorStop(0, "rgba(255,255,255,0.9)");
+        g.addColorStop(0.3, "rgba(255,255,255,0.7)");
+        g.addColorStop(0.65, "rgba(255,255,255,0.28)");
+        g.addColorStop(1, "rgba(255,255,255,0)");
         c.fillStyle = g;
         c.beginPath();
         c.arc(0, 0, rx, 0, Math.PI * 2);
@@ -529,20 +739,21 @@ export class MakeupRenderer {
         c.restore();
       }
     };
-    this.composite(out, mask, paint, "multiply", a * 0.42);
-    this.composite(out, mask, paint, "soft-light", a * 0.55);
-    this.composite(out, mask, paint, "source-over", a * 0.2);
-    if (product.finish === "shimmer" || product.finish === "metallic") {
-      const glowMask = this.mask(mask, 0, (c) => {
-        paint(c);
-      });
-      if (glowMask) {
-        this.composite(out, glowMask, this.sparkles, "screen", a * 0.3);
-        this.roughen(rough, glowMask, roughFor(product.finish), a * 0.6);
-      }
-    }
+    const f = this.field(mask, paint);
+    const shimmer = product.finish === "shimmer" || product.finish === "metallic";
+    this.tint(out, f, hexLab(product.shade), {
+      amount: a,
+      kL: 0.6,
+      kLup: 0.25,
+      kAB: 0.95,
+      ref: this.skin ?? undefined,
+      sheen: shimmer ? 4 : 0,
+      sparkle: shimmer ? 0.25 : 0,
+    });
+    if (shimmer) this.roughen(rough, mask, roughFor(product.finish), a * 0.6);
   }
 
+  /** Light on the high points: brightens what's already lit, warmed by the shade. */
   private highlighter({ product, a, style, out, rough }: ProductArgs) {
     const { fw } = this.f;
     const strokes: { pts: Pt[]; w: number }[] = [];
@@ -550,19 +761,17 @@ export class MakeupRenderer {
     for (const s of SIDES) {
       const cb = this.f.pick(s.cheekBone);
       // Sit slightly above the landmark row, on top of the cheekbone.
-      strokes.push({ pts: cb.map((p) => add(p, this.up, fw * 0.01)), w: fw * 0.05 });
-      dots.push({ p: lerp(this.f.at(s.innerCorner[0]), this.f.at(s.innerCorner[1]), 0.45), r: fw * 0.012 });
-      if (style === "strobe") {
-        strokes.push({ pts: this.f.pick(s.browBone), w: fw * 0.03 });
-      }
+      strokes.push({ pts: cb.map((p) => add(p, this.up, fw * 0.012)), w: fw * 0.045 });
+      dots.push({ p: lerp(this.f.at(s.innerCorner[0]), this.f.at(s.innerCorner[1]), 0.45), r: fw * 0.01 });
+      if (style === "strobe") strokes.push({ pts: this.f.pick(s.browBone), w: fw * 0.03 });
     }
     if (style === "strobe") {
-      strokes.push({ pts: this.f.pick(NOSE_BRIDGE.slice(0, 4)), w: fw * 0.03 });
-      dots.push({ p: lerp(this.f.at(CUPIDS_BOW[0]), this.f.at(CUPIDS_BOW[1]), 0.4), r: fw * 0.014 });
-      dots.push({ p: this.f.at(FOREHEAD_CENTER), r: fw * 0.05 });
+      strokes.push({ pts: this.f.pick(NOSE_BRIDGE.slice(0, 4)), w: fw * 0.025 });
+      dots.push({ p: lerp(this.f.at(CUPIDS_BOW[0]), this.f.at(CUPIDS_BOW[1]), 0.4), r: fw * 0.012 });
+      dots.push({ p: this.f.at(FOREHEAD_CENTER), r: fw * 0.045 });
     }
     const all = [...strokes.flatMap((s) => s.pts), ...dots.map((d) => d.p)];
-    const mask = this.mask(boundsOf(all, fw * 0.06), fw * 0.025, (c) => {
+    const mask = this.mask(boundsOf(all, fw * 0.06), fw * 0.028, (c) => {
       c.lineCap = "round";
       c.lineJoin = "round";
       for (const s of strokes) {
@@ -578,30 +787,52 @@ export class MakeupRenderer {
       }
     });
     if (!mask) return;
-    this.composite(out, mask, this.solid(product.shade), "screen", a * 0.42);
-    this.composite(out, mask, this.solid(product.shade), "soft-light", a * 0.5);
-    if (product.finish !== "satin") this.composite(out, mask, this.sparkles, "screen", a * 0.55);
     this.roughen(rough, mask, roughFor(product.finish), a);
+    const f = this.field(mask);
+    const shade = hexLab(product.shade);
+    const ref = this.skin ?? meanLab(out.getImageData(f.x, f.y, f.w, f.h).data, f.alpha);
+    if (!ref) return;
+    const img = out.getImageData(f.x, f.y, f.w, f.h);
+    const d = img.data;
+    const lab = new Float32Array(3);
+    const sparkle = product.finish === "satin" ? 0 : product.finish === "metallic" ? 0.35 : 0.25;
+    for (let p = 0; p < f.alpha.length; p++) {
+      const w = f.alpha[p] * a;
+      if (w < 0.003) continue;
+      const i = p * 4;
+      toLab(d, i, lab);
+      const lit = smooth(-10, 14, lab[0] - ref.L);
+      let L = lab[0] + w * (7 + 9 * lit) * (1 - lab[0] / 108);
+      if (sparkle) {
+        const h = hash2(f.x + (p % f.w), f.y + ((p / f.w) | 0));
+        if (h > 0.98) L += w * sparkle * ((h - 0.98) / 0.02) * (100 - L) * 0.6;
+      }
+      fromLab(L, lab[1] + (shade.a - lab[1]) * 0.18 * w, lab[2] + (shade.b - lab[2]) * 0.22 * w, d, i);
+    }
+    out.putImageData(img, f.x, f.y);
   }
 
   private brows({ product, a, out }: ProductArgs) {
     const { fw } = this.f;
     const rand = rng(7);
+    const shade = hexLab(product.shade);
     for (const s of SIDES) {
       const poly = this.browPoly(s);
-      const mask = this.mask(boundsOf(poly), fw * 0.006, (c) => {
+      const mask = this.mask(boundsOf(poly), fw * 0.007, (c) => {
         c.beginPath();
-        traceClosed(c, scaleAbout(poly, 1.04));
+        traceClosed(c, scaleAbout(poly, 1.03));
         c.fill();
       });
       if (!mask) continue;
+      // Fill: deepen toward the pencil colour, never lighten.
+      this.tint(out, this.field(mask), shade, { amount: Math.min(1, a * 1.1), kL: 0.85, kLup: 0, kAB: 0.7 });
       const upper = resample(this.f.pick(s.browUpper).reverse(), 24); // inner → outer
       const lower = resample(this.f.pick(s.browLower).reverse(), 24);
       const hairs = (c: Ctx) => {
         c.strokeStyle = product.shade;
         c.lineCap = "round";
-        c.lineWidth = Math.max(0.6, fw * 0.0018);
-        for (let k = 0; k < 90; k++) {
+        c.lineWidth = Math.max(0.5, fw * 0.0015);
+        for (let k = 0; k < 110; k++) {
           const t = rand();
           const across = rand();
           const i = Math.min(22, Math.floor(t * 23));
@@ -609,16 +840,14 @@ export class MakeupRenderer {
           const along = norm(sub(upper[i + 1], upper[i]));
           const lift = Math.max(0, 0.35 - t) * 2.2;
           const dir = norm(add(along, this.up, lift + 0.25));
-          const len = fw * (0.018 + rand() * 0.012);
+          const len = fw * (0.016 + rand() * 0.012);
           c.beginPath();
           c.moveTo(p.x - dir.x * len * 0.5, p.y - dir.y * len * 0.5);
           c.lineTo(p.x + dir.x * len * 0.5, p.y + dir.y * len * 0.5);
           c.stroke();
         }
       };
-      this.composite(out, mask, this.solid(product.shade), "multiply", a * 0.55);
-      this.composite(out, mask, this.solid(product.shade), "source-over", a * 0.16);
-      this.composite(out, mask, hairs, "source-over", a * 0.5);
+      this.composite(out, mask, hairs, "multiply", a * 0.45);
     }
   }
 
@@ -626,7 +855,7 @@ export class MakeupRenderer {
     const { fw } = this.f;
     const N = 14;
     const height = style === "smoky" ? 2.25 : style === "extended" ? 1.95 : 1.6;
-    const lum = luminance(product.shade);
+    const shade = hexLab(product.shade);
     const shimmer = product.finish === "shimmer" || product.finish === "metallic";
 
     for (const s of SIDES) {
@@ -643,7 +872,6 @@ export class MakeupRenderer {
         const tip = add(add(lid[0], outward, tipLen), this.up, style === "extended" ? fw * 0.025 : fw * 0.006);
         return [tip, ...lid, ...top.reverse()];
       };
-      const poly = shape(height);
       const eyeCut = {
         feather: fw * 0.003,
         draw: (c: Ctx) => {
@@ -652,52 +880,43 @@ export class MakeupRenderer {
           c.fill();
         },
       };
-      const mask = this.mask(
-        boundsOf(poly),
-        fw * (style === "smoky" ? 0.026 : 0.018),
-        (c) => {
-          c.beginPath();
-          traceClosed(c, poly);
-          c.fill();
-        },
-        eyeCut,
-      );
-      if (!mask) continue;
-      const fill = this.solid(product.shade);
-      if (lum < 0.3) {
-        this.composite(out, mask, fill, "multiply", a * 0.75);
-        this.composite(out, mask, fill, "source-over", a * 0.22);
-      } else {
-        this.composite(out, mask, fill, "soft-light", a * 0.65);
-        this.composite(out, mask, fill, "multiply", a * 0.25);
-        this.composite(out, mask, fill, "source-over", a * 0.2);
-      }
-      if (shimmer) {
-        this.composite(out, mask, this.sparkles, "screen", a * (product.finish === "metallic" ? 0.55 : 0.45));
-        if (product.finish === "metallic") this.composite(out, mask, fill, "screen", a * 0.12);
-      }
-      this.roughen(rough, mask, roughFor(product.finish), a * 0.9);
-
-      // Deepen near the lash line for smoky and winged looks.
-      if (style === "smoky" || style === "extended") {
-        const inner = shape(height * 0.45);
-        const deep = this.mask(
-          boundsOf(inner),
-          fw * 0.014,
+      const region = (h: number, feather: number) => {
+        const poly = shape(h);
+        return this.mask(
+          boundsOf(poly),
+          feather,
           (c) => {
             c.beginPath();
-            traceClosed(c, inner);
+            traceClosed(c, poly);
             c.fill();
           },
           eyeCut,
         );
-        if (deep) this.composite(out, deep, fill, "multiply", a * 0.4);
-      }
+      };
+      // Colour is densest at the lash line and diffuses up toward the crease.
+      const outerMask = region(height, fw * (style === "smoky" ? 0.03 : 0.022));
+      if (!outerMask) continue;
+      this.roughen(rough, outerMask, roughFor(product.finish), a * 0.9);
+      const f = this.field(outerMask);
+      const smoky = style === "smoky";
+      for (let p = 0; p < f.alpha.length; p++) f.alpha[p] *= smoky ? 0.75 : 0.55;
+      const innerMask = region(height * 0.5, fw * 0.014);
+      if (innerMask) this.addField(f, this.field(innerMask), smoky ? 0.6 : 0.45);
+
+      this.tint(out, f, shade, {
+        amount: Math.min(1, a * (smoky ? 1.35 : 1.15)),
+        kL: smoky ? 1 : 0.9,
+        kLup: shimmer ? 0.55 : 0.35,
+        kAB: 1,
+        sheen: shimmer ? 7 : 0,
+        sparkle: shimmer ? (product.finish === "metallic" ? 0.35 : 0.28) : 0,
+      });
+
       if (style === "smoky") {
         const lower = this.f.pick(s.lowerLid).map((p) => add(p, this.up, -fw * 0.006));
         const smudge = this.mask(
           boundsOf(lower, fw * 0.02),
-          fw * 0.008,
+          fw * 0.009,
           (c) => {
             c.lineWidth = fw * 0.012;
             c.lineCap = "round";
@@ -707,7 +926,7 @@ export class MakeupRenderer {
           },
           eyeCut,
         );
-        if (smudge) this.composite(out, smudge, fill, "multiply", a * 0.55);
+        if (smudge) this.tint(out, this.field(smudge), shade, { amount: a * 0.8, kL: 0.9, kLup: 0.2 });
       }
     }
   }
@@ -765,13 +984,18 @@ export class MakeupRenderer {
     }
   }
 
+  /**
+   * Mascara as it reads in a front-on photo: a darker, denser lash line and a
+   * soft fringe of fine lashes in loose clumps, most of them short because
+   * they curl toward the camera. A few longer ones at the outer corner.
+   */
   private mascara({ product, a, style, out }: ProductArgs) {
     const { fw } = this.f;
     const cfg = {
-      natural: { count: 30, len: 0.15, width: 0.0019 },
-      volume: { count: 40, len: 0.2, width: 0.0025 },
-      dramatic: { count: 50, len: 0.27, width: 0.003 },
-    }[style ?? "volume"] ?? { count: 40, len: 0.2, width: 0.0025 };
+      natural: { count: 70, len: 0.1, width: 0.0011, root: 0.0032 },
+      volume: { count: 95, len: 0.13, width: 0.0014, root: 0.0042 },
+      dramatic: { count: 120, len: 0.17, width: 0.0017, root: 0.005 },
+    }[style ?? "volume"] ?? { count: 95, len: 0.13, width: 0.0014, root: 0.0042 };
     const rand = rng(31);
 
     for (const s of SIDES) {
@@ -784,63 +1008,65 @@ export class MakeupRenderer {
       const mask = this.mask(bounds, 0, (c) => c.fillRect(bounds.x, bounds.y, bounds.w, bounds.h));
       if (!mask) continue;
 
-      /** A lash as a filled, tapered, curling sliver: thick at the root, fine at the tip. */
+      /** One lash: a tapered curve, thick at the root and fine at the tip. */
       const lash = (c: Ctx, root: Pt, dir: Pt, curl: Pt, len: number, w: number) => {
-        const tip = add(root, norm(add(dir, curl, 0.75)), len);
-        const ctrl = add(root, dir, len * 0.55);
+        const tip = add(root, norm(add(dir, curl, 0.9)), len);
+        const ctrl = add(root, dir, len * 0.5);
         const side = { x: -dir.y, y: dir.x };
-        const a1 = add(root, side, w);
-        const a2 = add(root, side, -w);
         c.beginPath();
-        c.moveTo(a1.x, a1.y);
-        c.quadraticCurveTo(ctrl.x + side.x * w * 0.4, ctrl.y + side.y * w * 0.4, tip.x, tip.y);
-        c.quadraticCurveTo(ctrl.x - side.x * w * 0.4, ctrl.y - side.y * w * 0.4, a2.x, a2.y);
+        c.moveTo(root.x + side.x * w, root.y + side.y * w);
+        c.quadraticCurveTo(ctrl.x + side.x * w * 0.35, ctrl.y + side.y * w * 0.35, tip.x, tip.y);
+        c.quadraticCurveTo(ctrl.x - side.x * w * 0.35, ctrl.y - side.y * w * 0.35, root.x - side.x * w, root.y - side.y * w);
         c.closePath();
         c.fill();
       };
 
-      const paint = (c: Ctx) =>
-        this.softShapes(c, mask, Math.max(0.25, fw * 0.0007), (t) => {
+      const upperLashes = (c: Ctx) =>
+        this.softShapes(c, mask, Math.max(0.35, fw * 0.0009), (t) => {
           t.fillStyle = product.shade;
           t.strokeStyle = product.shade;
           t.lineCap = "round";
-          // Darken the root line so the lashes look dense.
-          t.lineWidth = fw * 0.0035;
+          t.lineJoin = "round";
+          // Dense root line: most of what mascara does from the front.
+          t.lineWidth = fw * cfg.root;
           t.beginPath();
-          traceOpen(t, upper.line.slice(8));
+          traceOpen(t, upper.line.slice(6));
           t.stroke();
 
+          // Loose clumps: lashes gather around a few centres along the lid.
+          const clumps = Math.round(cfg.count / 5);
           for (let k = 0; k < cfg.count; k++) {
-            // Clump lashes slightly by jittering their roots.
-            const tt = 0.14 + ((k + (rand() - 0.5) * 0.8) / (cfg.count - 1)) * 0.86;
-            const t01 = Math.max(0.1, Math.min(1, tt));
+            const clump = Math.floor(rand() * clumps);
+            const centre = 0.12 + ((clump + 0.5) / clumps) * 0.88;
+            const t01 = Math.max(0.1, Math.min(1, centre + (rand() - 0.5) * (0.9 / clumps)));
             const i = Math.min(last, Math.round(t01 * last));
             const nrm = upper.normals[i];
-            // Inner lashes point up and slightly in; outer ones sweep outward.
-            const flare = (t01 - 0.4) * 1.5 + (rand() - 0.5) * 0.25;
+            // Inner lashes stand up; outer ones fan outward.
+            const flare = (t01 - 0.35) * 1.6 + (rand() - 0.5) * 0.3;
             const dir = norm(add(nrm, outward, flare));
-            const profile = 0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, 0.15 + t01 * 0.75));
-            const len = eyeW * cfg.len * profile * (0.8 + rand() * 0.35);
-            lash(t, upper.line[i], dir, nrm, len, fw * cfg.width * (0.75 + rand() * 0.5));
+            const profile = 0.35 + 0.65 * Math.pow(t01, 1.4);
+            const len = eyeW * cfg.len * profile * (0.55 + rand() * 0.6);
+            lash(t, upper.line[i], dir, nrm, len, fw * cfg.width * (0.7 + rand() * 0.6));
           }
         });
 
       const lowerLashes = (c: Ctx) =>
-        this.softShapes(c, mask, Math.max(0.25, fw * 0.0007), (t) => {
+        this.softShapes(c, mask, Math.max(0.35, fw * 0.0009), (t) => {
           t.fillStyle = product.shade;
           const lastL = lower.line.length - 1;
-          for (let k = 0; k < 14; k++) {
-            const t01 = 0.4 + (k / 13) * 0.58;
+          for (let k = 0; k < 18; k++) {
+            const t01 = 0.45 + rand() * 0.53;
             const i = Math.min(lastL, Math.round(t01 * lastL));
             const down = { x: -lower.normals[i].x, y: -lower.normals[i].y };
-            const dir = norm(add(down, outward, (t01 - 0.35) * 1.2));
-            const len = eyeW * cfg.len * 0.3 * (0.7 + rand() * 0.5);
-            lash(t, lower.line[i], dir, down, len, fw * cfg.width * 0.55);
+            const dir = norm(add(down, outward, (t01 - 0.3) * 1.4));
+            const len = eyeW * cfg.len * 0.28 * (0.6 + rand() * 0.6);
+            lash(t, lower.line[i], dir, down, len, fw * cfg.width * 0.5);
           }
         });
 
-      this.composite(out, mask, paint, "source-over", a * 0.95);
-      this.composite(out, mask, lowerLashes, "source-over", a * 0.5);
+      this.composite(out, mask, upperLashes, "multiply", a * 0.7);
+      this.composite(out, mask, upperLashes, "source-over", a * 0.55);
+      this.composite(out, mask, lowerLashes, "multiply", a * 0.4);
     }
   }
 
@@ -889,49 +1115,66 @@ export class MakeupRenderer {
   private lipliner({ product, a, out }: ProductArgs) {
     const { fw } = this.f;
     const outer = this.f.pick(LIPS_OUTER);
-    const mask = this.mask(boundsOf(outer, fw * 0.02), fw * 0.005, (c) => {
-      c.lineWidth = fw * 0.012;
+    const mask = this.mask(boundsOf(outer, fw * 0.02), fw * 0.004, (c) => {
+      c.lineWidth = fw * 0.01;
       c.lineJoin = "round";
       c.beginPath();
       traceClosed(c, outer);
       c.stroke();
     });
     if (!mask) return;
-    this.composite(out, mask, this.solid(product.shade), "multiply", a * 0.55);
-    this.composite(out, mask, this.solid(product.shade), "source-over", a * 0.4);
+    this.recolor(out, this.field(mask), hexLab(product.shade), { amount: a * 0.75, contrast: 0.8, highlightKeep: 0.5 });
   }
 
   private lipstick({ product, a, out, rough }: ProductArgs) {
     const { fw } = this.f;
-    const mask = this.lipMask(fw * 0.004);
+    const mask = this.lipMask(fw * 0.0035);
     if (!mask) return;
-    const fill = this.solid(product.shade);
-    const matte = product.finish === "matte";
-    const glossy = product.finish === "gloss";
-    this.composite(out, mask, fill, "color", a * 0.85);
-    this.composite(out, mask, fill, "soft-light", a * 0.6);
-    this.composite(out, mask, fill, "source-over", a * (matte ? 0.45 : glossy ? 0.22 : 0.32));
-    if (luminance(product.shade) < 0.12) this.composite(out, mask, fill, "multiply", a * 0.3);
-    if (glossy) {
-      this.composite(out, mask, this.specular, "screen", a * 0.4);
-      this.composite(out, mask, this.lipHighlights, "screen", a * 0.55);
-    }
-    if (product.finish === "shimmer" || product.finish === "metallic") {
-      this.composite(out, mask, this.sparkles, "screen", a * 0.45);
-      this.composite(out, mask, this.lipHighlights, "screen", a * 0.25);
-    }
-    this.roughen(rough, mask, roughFor(product.finish), a);
+    const finish = product.finish;
+    const glossy = finish === "gloss";
+    const sparkly = finish === "shimmer" || finish === "metallic";
+    this.recolor(out, this.field(mask), hexLab(product.shade), {
+      amount: Math.min(1, a * 1.08),
+      contrast: finish === "matte" ? 0.85 : 0.95,
+      highlightKeep: finish === "matte" ? 0.45 : glossy ? 1 : 0.8,
+      gloss: glossy ? 0.8 : finish === "satin" ? 0.2 : 0,
+      sparkle: sparkly ? (finish === "metallic" ? 0.5 : 0.35) : 0,
+    });
+    if (glossy) this.composite(out, mask, this.lipHighlights, "screen", a * 0.3);
+    this.roughen(rough, mask, roughFor(finish), a);
   }
 
+  /** A clear or sheer top coat: a whisper of colour and a lot of shine. */
   private gloss({ product, a, out, rough }: ProductArgs) {
     const { fw } = this.f;
-    const mask = this.lipMask(fw * 0.005);
+    const mask = this.lipMask(fw * 0.004);
     if (!mask) return;
-    this.composite(out, mask, this.solid(product.shade), "soft-light", a * 0.45);
-    this.composite(out, mask, this.solid(product.shade), "source-over", a * 0.1);
-    this.composite(out, mask, this.specular, "screen", a * 0.5);
-    this.composite(out, mask, this.lipHighlights, "screen", a * 0.75);
-    if (product.finish === "shimmer") this.composite(out, mask, this.sparkles, "screen", a * 0.5);
+    const f = this.field(mask);
+    const shade = hexLab(product.shade);
+    const chroma = Math.hypot(shade.a, shade.b);
+    if (chroma > 8) this.tint(out, f, shade, { amount: a * 0.45, kL: 0.4, kLup: 0.25, kAB: 0.7 });
+    // Boost the lips' own highlights: that's what a wet coat does.
+    const img = out.getImageData(f.x, f.y, f.w, f.h);
+    const d = img.data;
+    const mean = meanLab(d, f.alpha, 0.3);
+    if (mean) {
+      const lab = new Float32Array(3);
+      const sparkle = product.finish === "shimmer";
+      for (let p = 0; p < f.alpha.length; p++) {
+        const w = f.alpha[p] * a;
+        if (w < 0.003) continue;
+        const i = p * 4;
+        toLab(d, i, lab);
+        let L = lab[0] + w * (Math.max(0, lab[0] - mean.L - 2) * 1.3 + 2.5);
+        if (sparkle) {
+          const h = hash2(f.x + (p % f.w), f.y + ((p / f.w) | 0));
+          if (h > 0.975) L += w * 0.4 * ((h - 0.975) / 0.025) * (100 - L) * 0.5;
+        }
+        fromLab(Math.min(100, L), lab[1], lab[2], d, i);
+      }
+      out.putImageData(img, f.x, f.y);
+    }
+    this.composite(out, mask, this.lipHighlights, "screen", a * 0.45);
     this.roughen(rough, mask, 0.06, a);
   }
 
@@ -963,12 +1206,52 @@ export class MakeupRenderer {
       this.composite(target, mask, (c) => c.drawImage(this.layered, 0, 0), "source-over", 1);
       return;
     }
-    this.composite(target, mask, this.solid(s.color), "multiply", s.opacity * 0.3);
-    this.composite(target, mask, this.solid(s.color), "source-over", s.opacity * 0.75);
-    if (s.finish === "shimmer" || s.finish === "metallic") {
-      this.composite(target, mask, this.sparkles, "screen", s.opacity * 0.5);
-    }
+    const shimmer = s.finish === "shimmer" || s.finish === "metallic";
+    this.tint(target, this.field(mask), hexLab(s.color), {
+      amount: s.opacity * 1.2,
+      kL: 0.9,
+      kLup: 0.4,
+      kAB: 1,
+      sheen: shimmer ? 5 : 0,
+      sparkle: shimmer ? 0.3 : 0,
+    });
   }
+}
+
+interface Field {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  alpha: Float32Array;
+}
+
+interface TintOpts {
+  amount: number;
+  /** Share of a darkening shift to apply. */
+  kL?: number;
+  /** Share of a lightening shift to apply. */
+  kLup?: number;
+  /** Cap on the lightness shift (e.g. -7: always deepen at least this much). */
+  maxL?: number;
+  /** Share of the colour (a, b) shift to apply. */
+  kAB?: number;
+  /** Colour to shift from; defaults to the mean colour under the field. */
+  ref?: Lab;
+  /** Extra lift on already-bright areas (shimmer catching light). */
+  sheen?: number;
+  /** Fine glints. */
+  sparkle?: number;
+}
+
+interface RecolorOpts {
+  amount: number;
+  /** How much of the lips' lightness variation to keep. */
+  contrast: number;
+  /** How much of the lips' highlights to keep (matte flattens them). */
+  highlightKeep: number;
+  gloss?: number;
+  sparkle?: number;
 }
 
 interface ProductArgs {
@@ -986,23 +1269,4 @@ function ctx2d(c: HTMLCanvasElement): Ctx {
 function gray(v: number) {
   const n = Math.round(Math.max(0, Math.min(1, v)) * 255);
   return `rgb(${n},${n},${n})`;
-}
-
-function makeSparkle(ctx: Ctx): CanvasPattern | null {
-  const c = document.createElement("canvas");
-  c.width = 192;
-  c.height = 192;
-  const g = c.getContext("2d")!;
-  const rand = rng(99);
-  for (let i = 0; i < 520; i++) {
-    const x = rand() * 192;
-    const y = rand() * 192;
-    const r = 0.35 + rand() * rand() * 1.4;
-    const al = 0.25 + rand() * 0.75;
-    g.fillStyle = `rgba(255,${235 + Math.round(rand() * 20)},${215 + Math.round(rand() * 40)},${al})`;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-  }
-  return ctx.createPattern(c, "repeat");
 }

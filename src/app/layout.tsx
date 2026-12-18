@@ -1,6 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
+import "@/styles/skin.css";
+import "@/styles/home.css";
+import "@/styles/billing.css";
+import { AuthProvider } from "@/components/auth/AuthProvider";
+import PageViewTracker from "@/components/analytics/PageViewTracker";
+import SetupChecklist from "@/components/dev/SetupChecklist";
 
 const display = Fraunces({
   variable: "--font-display",
@@ -14,13 +20,13 @@ const sans = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Foundation — Virtual Makeup Studio",
+  title: "Baddies — Your skin, but thriving",
   description:
-    "Scan your face to build a 3D model, find your foundation shade, and try on makeup in your browser. Private and on-device.",
+    "Scan your face for a skin report and a routine of real products, see AI glow-ups on your own face, and try real makeup shades on your own photo.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6efe9",
+  themeColor: "#fdf4f2",
   width: "device-width",
   initialScale: 1,
 };
@@ -28,7 +34,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
-      <body>{children}</body>
+      <body>
+        <AuthProvider>
+          <PageViewTracker />
+          {children}
+          <SetupChecklist />
+        </AuthProvider>
+      </body>
     </html>
   );
 }

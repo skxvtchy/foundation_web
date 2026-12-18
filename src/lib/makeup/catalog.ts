@@ -17,7 +17,12 @@ export type Finish = "matte" | "satin" | "dewy" | "gloss" | "shimmer" | "metalli
 export interface Product {
   id: string;
   type: ProductType;
+  /** Shade name, e.g. "Ruby Woo". */
   name: string;
+  /** Brand, e.g. "MAC". Absent for products the user added. */
+  brand?: string;
+  /** Product line, e.g. "Retro Matte Lipstick". */
+  line?: string;
   /** Hex colour, e.g. "#c0392b". */
   shade: string;
   finish: Finish;
@@ -193,116 +198,441 @@ export const TYPES: Record<ProductType, TypeInfo> = {
   },
 };
 
-let seq = 0;
-const p = (
-  type: ProductType,
-  name: string,
-  shade: string,
-  finish: Finish,
-  undertone?: Product["undertone"],
-): Product => ({ id: `${type}-${++seq}`, type, name, shade, finish, undertone });
+/** Stable id for a product: survives reordering, so saved looks keep working. */
+export const productId = (type: ProductType, line: string, shade: string) =>
+  `${type}:${slug(line)}:${slug(shade)}`;
 
-export const DEFAULT_PRODUCTS: Product[] = [
-  // Foundation — numbered from fair to deep, letter = undertone.
-  p("foundation", "100 Porcelain", "#f3dccb", "satin", "cool"),
-  p("foundation", "110 Ivory", "#efd5bb", "satin", "neutral"),
-  p("foundation", "120 Shell", "#ebcfae", "satin", "warm"),
-  p("foundation", "200 Rose Beige", "#e0b9a0", "satin", "cool"),
-  p("foundation", "210 Natural", "#d9b08c", "satin", "neutral"),
-  p("foundation", "220 Golden Sand", "#d6a97b", "satin", "warm"),
-  p("foundation", "300 Honey", "#c48f64", "satin", "warm"),
-  p("foundation", "310 Caramel", "#b67e58", "satin", "neutral"),
-  p("foundation", "320 Toffee", "#a86e4c", "satin", "warm"),
-  p("foundation", "400 Chestnut", "#8c5a3d", "satin", "neutral"),
-  p("foundation", "410 Mahogany", "#734630", "satin", "cool"),
-  p("foundation", "420 Espresso", "#5a3624", "satin", "warm"),
-  p("foundation", "430 Ebony", "#45291d", "satin", "neutral"),
+function slug(s: string) {
+  return s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
 
-  p("concealer", "C1 Light", "#f2d8c2", "satin", "neutral"),
-  p("concealer", "C2 Light Peach", "#efcca8", "satin", "warm"),
-  p("concealer", "C3 Medium", "#dcb08a", "satin", "neutral"),
-  p("concealer", "C4 Tan Peach", "#c99868", "satin", "warm"),
-  p("concealer", "C5 Deep", "#a5714c", "satin", "neutral"),
-  p("concealer", "C6 Rich", "#7a4e35", "satin", "warm"),
+interface LineDef {
+  type: ProductType;
+  brand: string;
+  line: string;
+  finish: Finish;
+  /** [shade name, approximate hex, finish override?, undertone?] */
+  shades: [string, string, Finish?, Product["undertone"]?][];
+}
 
-  p("contour", "Fawn", "#a7846c", "matte"),
-  p("contour", "Taupe", "#8a6f5f", "matte"),
-  p("contour", "Cocoa", "#6e4c3a", "matte"),
-  p("contour", "Deep Umber", "#4b3024", "matte"),
+/*
+ * Real products people can buy. Hex values are our best approximations of
+ * each shade as it looks on skin (not official brand data), so the UI says so.
+ */
+const LINES: LineDef[] = [
+  // ---- Foundation -----------------------------------------------------------
+  {
+    type: "foundation",
+    brand: "Fenty Beauty",
+    line: "Pro Filt'r Soft Matte Foundation",
+    finish: "matte",
+    shades: [
+      ["110", "#f1d6c0"],
+      ["150", "#e9c4a2"],
+      ["185", "#e2b892"],
+      ["220", "#d9ab86"],
+      ["240", "#d1a074"],
+      ["290", "#c08a63"],
+      ["330", "#b07851"],
+      ["360", "#a26a48"],
+      ["385", "#94603f"],
+      ["420", "#7e4f35"],
+      ["445", "#6a412c"],
+      ["470", "#573423"],
+      ["498", "#3e271c"],
+    ],
+  },
+  {
+    type: "foundation",
+    brand: "Estée Lauder",
+    line: "Double Wear Stay-in-Place Foundation",
+    finish: "matte",
+    shades: [
+      ["1C1 Cool Bone", "#f0d9c6", undefined, "cool"],
+      ["1N1 Ivory Nude", "#eed3b8", undefined, "neutral"],
+      ["1W2 Sand", "#e7c9a5", undefined, "warm"],
+      ["2C0 Cool Vanilla", "#e6c6ad", undefined, "cool"],
+      ["2W1 Dawn", "#dfba94", undefined, "warm"],
+      ["3N1 Ivory Beige", "#d8b08b", undefined, "neutral"],
+      ["3W1 Tawny", "#cfa278", undefined, "warm"],
+      ["4N1 Shell Beige", "#c8996f", undefined, "neutral"],
+      ["4W1 Honey Bronze", "#b98558", undefined, "warm"],
+      ["5W1 Bronze", "#a87549", undefined, "warm"],
+      ["6W1 Sandalwood", "#8e5d3b", undefined, "warm"],
+      ["8N1 Espresso", "#4e3121", undefined, "neutral"],
+    ],
+  },
+  {
+    type: "foundation",
+    brand: "Armani Beauty",
+    line: "Luminous Silk Foundation",
+    finish: "dewy",
+    shades: [
+      ["2", "#f0d8c5"],
+      ["4", "#e6c3a3"],
+      ["5.5", "#dcb28d"],
+      ["7", "#c79a72"],
+      ["9", "#a8754f"],
+      ["11", "#7d5036"],
+    ],
+  },
+  {
+    type: "foundation",
+    brand: "Maybelline",
+    line: "Fit Me Matte + Poreless Foundation",
+    finish: "matte",
+    shades: [
+      ["110 Porcelain", "#f0d8c4"],
+      ["120 Classic Ivory", "#ecd0b2"],
+      ["128 Warm Nude", "#e4c19c"],
+      ["220 Natural Beige", "#d9b18a"],
+      ["310 Sun Beige", "#c99a6c"],
+      ["330 Toffee", "#b17f55"],
+      ["355 Coconut", "#93623f"],
+    ],
+  },
 
-  p("blush", "Peach Fuzz", "#f2a08a", "matte"),
-  p("blush", "Coral Reef", "#f27e6f", "satin"),
-  p("blush", "Rose Petal", "#e48a9a", "satin"),
-  p("blush", "Baby Pink", "#f4a7b9", "matte"),
-  p("blush", "Mauve Mood", "#c07a8a", "matte"),
-  p("blush", "Berry Flush", "#b04a6a", "satin"),
-  p("blush", "Terracotta", "#c46a4e", "matte"),
-  p("blush", "Plum Wine", "#8e3f5a", "matte"),
-  p("blush", "Golden Apricot", "#f0a070", "shimmer"),
+  // ---- Concealer ------------------------------------------------------------
+  {
+    type: "concealer",
+    brand: "NARS",
+    line: "Radiant Creamy Concealer",
+    finish: "satin",
+    shades: [
+      ["Chantilly", "#f3dccb"],
+      ["Vanilla", "#efd2b5"],
+      ["Custard", "#e7c19c"],
+      ["Honey", "#d6a87b"],
+      ["Ginger", "#c79265"],
+      ["Caramel", "#b57e54"],
+      ["Amande", "#9a6440"],
+      ["Café", "#6f4630"],
+    ],
+  },
+  {
+    type: "concealer",
+    brand: "Maybelline",
+    line: "Instant Age Rewind Eraser Concealer",
+    finish: "satin",
+    shades: [
+      ["110 Fair", "#f0d6c0"],
+      ["120 Light", "#e9c9a7"],
+      ["130 Medium", "#d9b18a"],
+      ["140 Honey", "#c99a6c"],
+    ],
+  },
 
-  p("highlighter", "Champagne", "#f7e3c6", "shimmer"),
-  p("highlighter", "Pearl", "#fbf1f0", "shimmer"),
-  p("highlighter", "Rose Gold", "#f4c2b0", "metallic"),
-  p("highlighter", "Gold Leaf", "#e9c27d", "metallic"),
-  p("highlighter", "Bronze Glow", "#c9935e", "shimmer"),
+  // ---- Contour & bronzer ----------------------------------------------------
+  {
+    type: "contour",
+    brand: "Benefit",
+    line: "Hoola Matte Bronzer",
+    finish: "matte",
+    shades: [
+      ["Hoola Lite", "#b48b6c"],
+      ["Hoola", "#a07255"],
+      ["Hoola Caramel", "#8a5c40"],
+      ["Hoola Toasted", "#6b4330"],
+    ],
+  },
+  {
+    type: "contour",
+    brand: "Charlotte Tilbury",
+    line: "Hollywood Contour Wand",
+    finish: "satin",
+    shades: [
+      ["Fair/Medium", "#9d7a65"],
+      ["Medium/Dark", "#7a5644"],
+    ],
+  },
 
-  p("brows", "Blonde", "#a8865f", "matte"),
-  p("brows", "Taupe", "#7a6352", "matte"),
-  p("brows", "Soft Brown", "#5e4434", "matte"),
-  p("brows", "Chocolate", "#3f2a20", "matte"),
-  p("brows", "Ebony", "#1f1714", "matte"),
-  p("brows", "Auburn", "#7a3f2a", "matte"),
+  // ---- Blush ----------------------------------------------------------------
+  {
+    type: "blush",
+    brand: "NARS",
+    line: "Blush",
+    finish: "matte",
+    shades: [
+      ["Orgasm", "#e8968a", "shimmer"],
+      ["Deep Throat", "#e7a3a2", "shimmer"],
+      ["Sex Appeal", "#e7a58f", "satin"],
+      ["Dolce Vita", "#c07a7c"],
+      ["Exhibit A", "#d2463c"],
+      ["Taj Mahal", "#d77a4c", "shimmer"],
+    ],
+  },
+  {
+    type: "blush",
+    brand: "Rare Beauty",
+    line: "Soft Pinch Liquid Blush",
+    finish: "satin",
+    shades: [
+      ["Joy", "#e08a6e"],
+      ["Hope", "#c98483"],
+      ["Bliss", "#dc8e8d"],
+    ],
+  },
+  {
+    type: "blush",
+    brand: "Clinique",
+    line: "Cheek Pop",
+    finish: "satin",
+    shades: [
+      ["Nude Pop", "#d9a090"],
+      ["Peach Pop", "#f0a08a"],
+      ["Ginger Pop", "#e5806a"],
+      ["Pink Pop", "#ee8aa3"],
+      ["Berry Pop", "#c8486e"],
+      ["Plum Pop", "#a04a6a"],
+    ],
+  },
 
-  p("eyeshadow", "Champagne", "#ead2b5", "shimmer"),
-  p("eyeshadow", "Sand", "#c9a888", "matte"),
-  p("eyeshadow", "Taupe", "#8f7566", "satin"),
-  p("eyeshadow", "Bronze", "#9a6234", "metallic"),
-  p("eyeshadow", "Copper", "#b5643a", "metallic"),
-  p("eyeshadow", "Rose Gold", "#d49a86", "shimmer"),
-  p("eyeshadow", "Mauve", "#9a6a7d", "matte"),
-  p("eyeshadow", "Plum", "#6b3550", "satin"),
-  p("eyeshadow", "Burgundy", "#6e2230", "matte"),
-  p("eyeshadow", "Smoky Charcoal", "#3a3438", "matte"),
-  p("eyeshadow", "Midnight Navy", "#26304f", "shimmer"),
-  p("eyeshadow", "Emerald", "#1f5a46", "metallic"),
+  // ---- Highlighter ----------------------------------------------------------
+  {
+    type: "highlighter",
+    brand: "Becca",
+    line: "Shimmering Skin Perfector",
+    finish: "shimmer",
+    shades: [
+      ["Moonstone", "#f5e6d2"],
+      ["Opal", "#f2d7c4"],
+      ["Champagne Pop", "#f3d8b8"],
+      ["Rose Gold", "#eab6a0"],
+      ["Topaz", "#e1b37e"],
+    ],
+  },
+  {
+    type: "highlighter",
+    brand: "Fenty Beauty",
+    line: "Killawatt Freestyle Highlighter",
+    finish: "metallic",
+    shades: [["Trophy Wife", "#e6c06a"]],
+  },
 
-  p("eyeliner", "Jet Black", "#111012", "matte"),
-  p("eyeliner", "Espresso", "#3b2519", "matte"),
-  p("eyeliner", "Navy", "#1c2550", "matte"),
-  p("eyeliner", "Plum", "#4a1f3a", "matte"),
-  p("eyeliner", "Forest", "#173d2e", "matte"),
-  p("eyeliner", "Vinyl Black", "#0b0a0c", "gloss"),
+  // ---- Brows ----------------------------------------------------------------
+  {
+    type: "brows",
+    brand: "Anastasia Beverly Hills",
+    line: "Brow Wiz",
+    finish: "matte",
+    shades: [
+      ["Blonde", "#a58a6a"],
+      ["Taupe", "#7f6a5c"],
+      ["Auburn", "#7b4a35"],
+      ["Soft Brown", "#6a5141"],
+      ["Medium Brown", "#5a4232"],
+      ["Granite", "#4e4a48"],
+      ["Dark Brown", "#44322a"],
+      ["Chocolate", "#3b2a22"],
+      ["Ebony", "#22191a"],
+    ],
+  },
 
-  p("mascara", "Blackest Black", "#0d0b0c", "matte"),
-  p("mascara", "Brown Black", "#2a1d17", "matte"),
-  p("mascara", "Navy", "#1b2246", "matte"),
+  // ---- Eyeshadow ------------------------------------------------------------
+  {
+    type: "eyeshadow",
+    brand: "Urban Decay",
+    line: "Naked Eyeshadow Palette",
+    finish: "shimmer",
+    shades: [
+      ["Virgin", "#f2dcc8"],
+      ["Sin", "#d9b9a8"],
+      ["Naked", "#b9917a", "matte"],
+      ["Sidecar", "#a77c56"],
+      ["Buck", "#8f6a4e", "matte"],
+      ["Half Baked", "#b98a3e", "metallic"],
+      ["Toasted", "#a0705f"],
+      ["Smog", "#7c5537"],
+      ["Darkhorse", "#5b4230"],
+      ["Hustle", "#5a4446"],
+      ["Gunmetal", "#5c5a5c", "metallic"],
+      ["Creep", "#2b2626"],
+    ],
+  },
+  {
+    type: "eyeshadow",
+    brand: "MAC",
+    line: "Eye Shadow",
+    finish: "satin",
+    shades: [
+      ["Satin Taupe", "#7e6d66", "shimmer"],
+      ["Woodwinked", "#a37542", "metallic"],
+      ["Cranberry", "#8b3a3f", "shimmer"],
+      ["Carbon", "#1e1c1d", "matte"],
+    ],
+  },
 
-  p("lipliner", "Nude", "#a86f5f", "matte"),
-  p("lipliner", "Rosewood", "#8f4a4f", "matte"),
-  p("lipliner", "Red", "#9c1f26", "matte"),
-  p("lipliner", "Berry", "#6c2140", "matte"),
-  p("lipliner", "Cocoa", "#5d3329", "matte"),
+  // ---- Eyeliner -------------------------------------------------------------
+  {
+    type: "eyeliner",
+    brand: "Stila",
+    line: "Stay All Day Waterproof Liquid Eye Liner",
+    finish: "matte",
+    shades: [["Intense Black", "#0f0e10"]],
+  },
+  {
+    type: "eyeliner",
+    brand: "KVD Beauty",
+    line: "Tattoo Liner",
+    finish: "matte",
+    shades: [
+      ["Trooper Black", "#0b0a0c"],
+      ["Mad Max Brown", "#3b2519"],
+    ],
+  },
+  {
+    type: "eyeliner",
+    brand: "Urban Decay",
+    line: "24/7 Glide-On Eye Pencil",
+    finish: "matte",
+    shades: [["Perversion", "#111012"]],
+  },
 
-  p("lipstick", "Bare Nude", "#c08877", "satin"),
-  p("lipstick", "Rosewood", "#a8545e", "satin"),
-  p("lipstick", "Classic Red", "#b3121f", "matte"),
-  p("lipstick", "Cherry", "#c8102e", "gloss"),
-  p("lipstick", "Coral Crush", "#e0604a", "satin"),
-  p("lipstick", "Petal Pink", "#e0899a", "satin"),
-  p("lipstick", "Fuchsia", "#c2185b", "matte"),
-  p("lipstick", "Berry", "#7d1f45", "satin"),
-  p("lipstick", "Brick", "#923a2a", "matte"),
-  p("lipstick", "Mauve", "#9a6070", "matte"),
-  p("lipstick", "Plum", "#5e1f3a", "matte"),
-  p("lipstick", "Toffee", "#8b5440", "satin"),
-  p("lipstick", "Rose Gold", "#c98a7a", "metallic"),
-  p("lipstick", "Deep Wine", "#4a1424", "satin"),
+  // ---- Mascara --------------------------------------------------------------
+  {
+    type: "mascara",
+    brand: "Maybelline",
+    line: "Lash Sensational Mascara",
+    finish: "matte",
+    shades: [
+      ["Very Black", "#0d0b0c"],
+      ["Brownish Black", "#2a1d17"],
+    ],
+  },
+  {
+    type: "mascara",
+    brand: "Too Faced",
+    line: "Better Than Sex Mascara",
+    finish: "matte",
+    shades: [["Black", "#0b0a0b"]],
+  },
 
-  p("gloss", "Crystal Clear", "#fff7f4", "gloss"),
-  p("gloss", "Pink Glaze", "#f3a3b5", "gloss"),
-  p("gloss", "Peach Glaze", "#f6b394", "gloss"),
-  p("gloss", "Stardust", "#f2d8cf", "shimmer"),
+  // ---- Lip liner ------------------------------------------------------------
+  {
+    type: "lipliner",
+    brand: "MAC",
+    line: "Lip Pencil",
+    finish: "matte",
+    shades: [
+      ["Spice", "#a86c5c"],
+      ["Whirl", "#8f5a55"],
+      ["Soar", "#b36d78"],
+      ["Chestnut", "#7a4a3a"],
+      ["Cherry", "#a52a35"],
+      ["Plum", "#6b2a3a"],
+    ],
+  },
+  {
+    type: "lipliner",
+    brand: "Charlotte Tilbury",
+    line: "Lip Cheat Lip Liner",
+    finish: "matte",
+    shades: [["Pillow Talk", "#b97c74"]],
+  },
+
+  // ---- Lipstick -------------------------------------------------------------
+  {
+    type: "lipstick",
+    brand: "MAC",
+    line: "Matte Lipstick",
+    finish: "matte",
+    shades: [
+      ["Velvet Teddy", "#a97462"],
+      ["Mehr", "#b26670"],
+      ["Whirl", "#93605a"],
+      ["Taupe", "#8d5143"],
+      ["Chili", "#a1392a"],
+      ["Lady Danger", "#d23a2e"],
+      ["Ruby Woo", "#a5161f"],
+      ["Russian Red", "#9c1b25"],
+      ["Diva", "#6a1d29"],
+    ],
+  },
+  {
+    type: "lipstick",
+    brand: "MAC",
+    line: "Satin Lipstick",
+    finish: "satin",
+    shades: [
+      ["Brave", "#b8807a"],
+      ["Twig", "#9b6a63"],
+    ],
+  },
+  {
+    type: "lipstick",
+    brand: "Charlotte Tilbury",
+    line: "Matte Revolution Lipstick",
+    finish: "matte",
+    shades: [
+      ["Pillow Talk", "#c08b80"],
+      ["Walk of No Shame", "#a24852"],
+    ],
+  },
+  {
+    type: "lipstick",
+    brand: "Dior",
+    line: "Rouge Dior Lipstick",
+    finish: "satin",
+    shades: [["999", "#b0121f"]],
+  },
+  {
+    type: "lipstick",
+    brand: "Fenty Beauty",
+    line: "Stunna Lip Paint",
+    finish: "matte",
+    shades: [["Uncensored", "#b31a21"]],
+  },
+
+  // ---- Gloss ----------------------------------------------------------------
+  {
+    type: "gloss",
+    brand: "Fenty Beauty",
+    line: "Gloss Bomb Universal Lip Luminizer",
+    finish: "gloss",
+    shades: [
+      ["Glass Slipper", "#f8eeee"],
+      ["Fenty Glow", "#d79a86"],
+      ["Fu$$y", "#d9879a"],
+      ["Diamond Milk", "#f0dcd6", "shimmer"],
+    ],
+  },
+  {
+    type: "gloss",
+    brand: "NYX Professional Makeup",
+    line: "Butter Gloss",
+    finish: "gloss",
+    shades: [["Crème Brûlée", "#c99780"]],
+  },
+  {
+    type: "gloss",
+    brand: "Dior",
+    line: "Addict Lip Glow Oil",
+    finish: "gloss",
+    shades: [["001 Pink", "#e68aa3"]],
+  },
 ];
+
+export const DEFAULT_PRODUCTS: Product[] = LINES.flatMap((l) =>
+  l.shades.map(([name, shade, finish, undertone]) => ({
+    id: productId(l.type, l.line, name),
+    type: l.type,
+    name,
+    brand: l.brand,
+    line: l.line,
+    shade,
+    finish: finish ?? l.finish,
+    undertone,
+  })),
+);
+
+/** "Brand Line" for display, or "My kit" for the user's own products. */
+export const productSource = (p: Product) => (p.brand ? `${p.brand} ${p.line ?? ""}`.trim() : "My kit");
+/** "MAC Ruby Woo" style short name. */
+export const productLabel = (p: Product) => (p.brand ? `${p.brand} ${p.name}` : p.name);
 
 export interface AppliedProduct {
   productId: string;
@@ -339,111 +669,143 @@ export interface LookPreset {
   description: string;
   /** Swatch colours shown on the look card. */
   palette: string[];
-  /** Product names per type; "match" means the user's matched foundation. */
-  items: Partial<Record<ProductType, { name: string; intensity: number; style?: string }>>;
+  /**
+   * Product per type, by id. "match" picks the shade that suits the scanned
+   * face: the matched foundation, a concealer a touch lighter, or the brow
+   * pencil closest to the user's own brows.
+   */
+  items: Partial<Record<ProductType, { id: string; intensity: number; style?: string }>>;
 }
+
+const id = productId;
+const MATCH = "match";
 
 export const LOOK_PRESETS: LookPreset[] = [
   {
-    id: "bare",
-    name: "Barely There",
-    description: "Skin, but better. Sheer base, groomed brows, a nude lip.",
-    palette: ["#d9b08c", "#f2a08a", "#c08877"],
+    id: "everyday",
+    name: "Everyday Fresh",
+    description: "Even skin, brighter eyes, a healthy flush and a my-lips-but-better nude.",
+    palette: ["#d9ab86", "#e08a6e", "#c08b80"],
     items: {
-      foundation: { name: "match", intensity: 0.4 },
-      concealer: { name: "match", intensity: 0.45 },
-      brows: { name: "Soft Brown", intensity: 0.4 },
-      mascara: { name: "Brown Black", intensity: 0.55, style: "natural" },
-      blush: { name: "Peach Fuzz", intensity: 0.35, style: "apples" },
-      lipstick: { name: "Bare Nude", intensity: 0.45 },
-      gloss: { name: "Crystal Clear", intensity: 0.35 },
+      foundation: { id: MATCH, intensity: 0.5 },
+      concealer: { id: MATCH, intensity: 0.55 },
+      blush: { id: id("blush", "Soft Pinch Liquid Blush", "Joy"), intensity: 0.4, style: "apples" },
+      highlighter: { id: id("highlighter", "Shimmering Skin Perfector", "Champagne Pop"), intensity: 0.35, style: "cheeks" },
+      brows: { id: MATCH, intensity: 0.4 },
+      mascara: { id: id("mascara", "Lash Sensational Mascara", "Very Black"), intensity: 0.65, style: "natural" },
+      lipstick: { id: id("lipstick", "Matte Revolution Lipstick", "Pillow Talk"), intensity: 0.45 },
+      gloss: { id: id("gloss", "Gloss Bomb Universal Lip Luminizer", "Fenty Glow"), intensity: 0.35 },
+    },
+  },
+  {
+    id: "bare",
+    name: "No-Makeup Makeup",
+    description: "Skin, but better. A sheer base, groomed brows and clear gloss.",
+    palette: ["#d9b18a", "#d9a090", "#f8eeee"],
+    items: {
+      foundation: { id: MATCH, intensity: 0.35 },
+      concealer: { id: MATCH, intensity: 0.45 },
+      blush: { id: id("blush", "Cheek Pop", "Nude Pop"), intensity: 0.3, style: "apples" },
+      brows: { id: MATCH, intensity: 0.3 },
+      mascara: { id: id("mascara", "Lash Sensational Mascara", "Brownish Black"), intensity: 0.5, style: "natural" },
+      gloss: { id: id("gloss", "Gloss Bomb Universal Lip Luminizer", "Glass Slipper"), intensity: 0.45 },
     },
   },
   {
     id: "soft-glam",
     name: "Soft Glam",
-    description: "Warm taupe lids, sculpted cheeks and a rosewood lip.",
-    palette: ["#8f7566", "#e48a9a", "#a8545e"],
+    description: "Warm brown lids, sculpted cheeks, a soft liner and a rosy nude lip.",
+    palette: ["#8f6a4e", "#e8968a", "#93605a"],
     items: {
-      foundation: { name: "match", intensity: 0.55 },
-      concealer: { name: "match", intensity: 0.5 },
-      contour: { name: "Taupe", intensity: 0.45, style: "sculpt" },
-      blush: { name: "Rose Petal", intensity: 0.45, style: "lifted" },
-      highlighter: { name: "Champagne", intensity: 0.55, style: "cheeks" },
-      brows: { name: "Soft Brown", intensity: 0.5 },
-      eyeshadow: { name: "Taupe", intensity: 0.65, style: "lid" },
-      eyeliner: { name: "Espresso", intensity: 0.75, style: "classic" },
-      mascara: { name: "Blackest Black", intensity: 0.85, style: "volume" },
-      lipliner: { name: "Rosewood", intensity: 0.45 },
-      lipstick: { name: "Rosewood", intensity: 0.7 },
-    },
-  },
-  {
-    id: "smoky",
-    name: "After Dark",
-    description: "Charcoal smoky eye with a winged liner and a soft nude lip.",
-    palette: ["#3a3438", "#111012", "#c08877"],
-    items: {
-      foundation: { name: "match", intensity: 0.55 },
-      contour: { name: "Cocoa", intensity: 0.45, style: "sculpt" },
-      highlighter: { name: "Pearl", intensity: 0.5, style: "cheeks" },
-      brows: { name: "Chocolate", intensity: 0.55 },
-      eyeshadow: { name: "Smoky Charcoal", intensity: 0.8, style: "smoky" },
-      eyeliner: { name: "Jet Black", intensity: 0.95, style: "wing" },
-      mascara: { name: "Blackest Black", intensity: 1, style: "dramatic" },
-      lipstick: { name: "Bare Nude", intensity: 0.6 },
+      foundation: { id: MATCH, intensity: 0.55 },
+      concealer: { id: MATCH, intensity: 0.55 },
+      contour: { id: id("contour", "Hoola Matte Bronzer", "Hoola"), intensity: 0.45, style: "sculpt" },
+      blush: { id: id("blush", "Blush", "Orgasm"), intensity: 0.45, style: "lifted" },
+      highlighter: { id: id("highlighter", "Shimmering Skin Perfector", "Champagne Pop"), intensity: 0.5, style: "cheeks" },
+      brows: { id: MATCH, intensity: 0.5 },
+      eyeshadow: { id: id("eyeshadow", "Naked Eyeshadow Palette", "Buck"), intensity: 0.6, style: "lid" },
+      eyeliner: { id: id("eyeliner", "Tattoo Liner", "Mad Max Brown"), intensity: 0.75, style: "classic" },
+      mascara: { id: id("mascara", "Better Than Sex Mascara", "Black"), intensity: 0.85, style: "volume" },
+      lipliner: { id: id("lipliner", "Lip Pencil", "Whirl"), intensity: 0.45 },
+      lipstick: { id: id("lipstick", "Matte Lipstick", "Velvet Teddy"), intensity: 0.65 },
     },
   },
   {
     id: "red-carpet",
     name: "Red Carpet",
-    description: "A cat-eye flick and a classic matte red. Timeless.",
-    palette: ["#b3121f", "#111012", "#f7e3c6"],
+    description: "A cat-eye flick and MAC Ruby Woo. Timeless.",
+    palette: ["#a5161f", "#0b0a0c", "#f3d8b8"],
     items: {
-      foundation: { name: "match", intensity: 0.6 },
-      concealer: { name: "match", intensity: 0.5 },
-      contour: { name: "Taupe", intensity: 0.35, style: "soft" },
-      blush: { name: "Rose Petal", intensity: 0.25, style: "lifted" },
-      highlighter: { name: "Champagne", intensity: 0.5, style: "cheeks" },
-      brows: { name: "Chocolate", intensity: 0.5 },
-      eyeliner: { name: "Jet Black", intensity: 0.95, style: "cat" },
-      mascara: { name: "Blackest Black", intensity: 0.9, style: "volume" },
-      lipliner: { name: "Red", intensity: 0.6 },
-      lipstick: { name: "Classic Red", intensity: 0.92 },
+      foundation: { id: MATCH, intensity: 0.6 },
+      concealer: { id: MATCH, intensity: 0.55 },
+      contour: { id: id("contour", "Hoola Matte Bronzer", "Hoola Lite"), intensity: 0.35, style: "soft" },
+      blush: { id: id("blush", "Blush", "Dolce Vita"), intensity: 0.25, style: "lifted" },
+      highlighter: { id: id("highlighter", "Shimmering Skin Perfector", "Champagne Pop"), intensity: 0.45, style: "cheeks" },
+      brows: { id: MATCH, intensity: 0.5 },
+      eyeliner: { id: id("eyeliner", "Tattoo Liner", "Trooper Black"), intensity: 0.95, style: "cat" },
+      mascara: { id: id("mascara", "Better Than Sex Mascara", "Black"), intensity: 0.9, style: "volume" },
+      lipliner: { id: id("lipliner", "Lip Pencil", "Cherry"), intensity: 0.55 },
+      lipstick: { id: id("lipstick", "Matte Lipstick", "Ruby Woo"), intensity: 0.9 },
+    },
+  },
+  {
+    id: "smoky",
+    name: "After Dark",
+    description: "A smoky Naked eye with a winged liner and a soft nude lip.",
+    palette: ["#2b2626", "#5b4230", "#a97462"],
+    items: {
+      foundation: { id: MATCH, intensity: 0.55 },
+      concealer: { id: MATCH, intensity: 0.5 },
+      contour: { id: id("contour", "Hoola Matte Bronzer", "Hoola Caramel"), intensity: 0.4, style: "sculpt" },
+      highlighter: { id: id("highlighter", "Shimmering Skin Perfector", "Moonstone"), intensity: 0.45, style: "cheeks" },
+      brows: { id: MATCH, intensity: 0.55 },
+      eyeshadow: { id: id("eyeshadow", "Naked Eyeshadow Palette", "Darkhorse"), intensity: 0.75, style: "smoky" },
+      eyeliner: { id: id("eyeliner", "Stay All Day Waterproof Liquid Eye Liner", "Intense Black"), intensity: 0.95, style: "wing" },
+      mascara: { id: id("mascara", "Better Than Sex Mascara", "Black"), intensity: 1, style: "dramatic" },
+      lipstick: { id: id("lipstick", "Matte Lipstick", "Velvet Teddy"), intensity: 0.55 },
     },
   },
   {
     id: "sunkissed",
     name: "Sunkissed",
-    description: "Bronze shimmer lids, terracotta cheeks, gold highlight, glossy coral lip.",
-    palette: ["#9a6234", "#c46a4e", "#e0604a"],
+    description: "Golden lids, a bronzed glow, Trophy Wife highlight and a glossy lip.",
+    palette: ["#b98a3e", "#d77a4c", "#d79a86"],
     items: {
-      foundation: { name: "match", intensity: 0.4 },
-      contour: { name: "Fawn", intensity: 0.45, style: "sculpt" },
-      blush: { name: "Terracotta", intensity: 0.5, style: "draped" },
-      highlighter: { name: "Gold Leaf", intensity: 0.7, style: "strobe" },
-      eyeshadow: { name: "Bronze", intensity: 0.6, style: "lid" },
-      mascara: { name: "Brown Black", intensity: 0.75, style: "natural" },
-      lipstick: { name: "Coral Crush", intensity: 0.55 },
-      gloss: { name: "Peach Glaze", intensity: 0.55 },
+      foundation: { id: MATCH, intensity: 0.4 },
+      contour: { id: id("contour", "Hoola Matte Bronzer", "Hoola"), intensity: 0.45, style: "sculpt" },
+      blush: { id: id("blush", "Blush", "Taj Mahal"), intensity: 0.4, style: "draped" },
+      highlighter: { id: id("highlighter", "Killawatt Freestyle Highlighter", "Trophy Wife"), intensity: 0.5, style: "strobe" },
+      eyeshadow: { id: id("eyeshadow", "Naked Eyeshadow Palette", "Half Baked"), intensity: 0.55, style: "lid" },
+      mascara: { id: id("mascara", "Lash Sensational Mascara", "Brownish Black"), intensity: 0.75, style: "natural" },
+      gloss: { id: id("gloss", "Gloss Bomb Universal Lip Luminizer", "Fenty Glow"), intensity: 0.65 },
     },
   },
   {
     id: "berry",
     name: "Berry Bold",
-    description: "Plum shadow and a deep berry lip for a moody evening.",
-    palette: ["#6b3550", "#7d1f45", "#b04a6a"],
+    description: "Cranberry lids and MAC Diva for a moody evening.",
+    palette: ["#8b3a3f", "#6a1d29", "#c8486e"],
     items: {
-      foundation: { name: "match", intensity: 0.55 },
-      contour: { name: "Taupe", intensity: 0.4, style: "sculpt" },
-      blush: { name: "Berry Flush", intensity: 0.35, style: "lifted" },
-      highlighter: { name: "Rose Gold", intensity: 0.5, style: "cheeks" },
-      brows: { name: "Soft Brown", intensity: 0.5 },
-      eyeshadow: { name: "Plum", intensity: 0.7, style: "extended" },
-      eyeliner: { name: "Plum", intensity: 0.8, style: "classic" },
-      mascara: { name: "Blackest Black", intensity: 0.9, style: "volume" },
-      lipliner: { name: "Berry", intensity: 0.55 },
-      lipstick: { name: "Berry", intensity: 0.85 },
+      foundation: { id: MATCH, intensity: 0.55 },
+      concealer: { id: MATCH, intensity: 0.5 },
+      contour: { id: id("contour", "Hoola Matte Bronzer", "Hoola"), intensity: 0.35, style: "sculpt" },
+      blush: { id: id("blush", "Cheek Pop", "Berry Pop"), intensity: 0.3, style: "lifted" },
+      highlighter: { id: id("highlighter", "Shimmering Skin Perfector", "Rose Gold"), intensity: 0.4, style: "cheeks" },
+      brows: { id: MATCH, intensity: 0.5 },
+      eyeshadow: { id: id("eyeshadow", "Eye Shadow", "Cranberry"), intensity: 0.65, style: "extended" },
+      eyeliner: { id: id("eyeliner", "Tattoo Liner", "Trooper Black"), intensity: 0.8, style: "classic" },
+      mascara: { id: id("mascara", "Better Than Sex Mascara", "Black"), intensity: 0.9, style: "volume" },
+      lipliner: { id: id("lipliner", "Lip Pencil", "Plum"), intensity: 0.55 },
+      lipstick: { id: id("lipstick", "Matte Lipstick", "Diva"), intensity: 0.85 },
     },
   },
 ];
+
+// Fail loudly in development if a preset names a product that doesn't exist.
+if (process.env.NODE_ENV !== "production") {
+  const ids = new Set(DEFAULT_PRODUCTS.map((p) => p.id));
+  for (const look of LOOK_PRESETS)
+    for (const item of Object.values(look.items))
+      if (item && item.id !== MATCH && !ids.has(item.id)) console.error(`Look "${look.name}" names unknown product ${item.id}`);
+}
+

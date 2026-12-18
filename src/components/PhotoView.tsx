@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MakeupRenderer } from "@/lib/makeup/render";
-import type { PaintHandlers } from "./FaceViewer3D";
+import type { PaintHandlers } from "./paint";
 
 interface Props {
   renderer: MakeupRenderer;

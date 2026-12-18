@@ -1,0 +1,533 @@
+/* ---- Billing: pricing, account, upgrade card ---------------------------- */
+
+.bl-page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1100px 520px at 85% -10%, rgba(247, 223, 226, 0.9), transparent 60%),
+    radial-gradient(800px 420px at -10% 10%, rgba(239, 228, 219, 0.9), transparent 60%),
+    var(--bg);
+}
+.bl-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px clamp(16px, 4vw, 40px);
+}
+.bl-header .brand {
+  text-decoration: none;
+}
+.bl-header-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bl-header-link {
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--ink-2);
+  text-decoration: none;
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+.bl-header-link:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+.bl-main {
+  flex: 1;
+  width: min(1040px, 100%);
+  margin: 0 auto;
+  padding: 24px clamp(16px, 4vw, 32px) 72px;
+}
+
+/* Hero */
+.bl-hero {
+  text-align: center;
+  max-width: 620px;
+  margin: 12px auto 36px;
+}
+.bl-kicker {
+  display: inline-block;
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 650;
+  color: var(--rose);
+  background: var(--rose-soft);
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+.bl-hero h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(34px, 6vw, 54px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 16px 0 14px;
+}
+.bl-hero h1 em {
+  color: var(--rose);
+}
+.bl-hero p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 16.5px;
+  line-height: 1.6;
+}
+
+/* Plans */
+.bl-plans {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  max-width: 860px;
+  margin: 0 auto;
+  align-items: stretch;
+}
+.bl-plan {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 4px);
+  padding: 28px 26px 24px;
+  box-shadow: var(--shadow);
+}
+.bl-plan.plus {
+  background:
+    radial-gradient(420px 220px at 100% 0%, rgba(215, 123, 142, 0.22), transparent 70%),
+    linear-gradient(180deg, #fff6f6, var(--surface));
+  border: 1.5px solid var(--rose-2);
+  box-shadow:
+    0 1px 2px rgba(42, 28, 25, 0.06),
+    0 24px 48px -20px rgba(180, 68, 93, 0.45);
+}
+.bl-badge {
+  position: absolute;
+  top: -12px;
+  right: 22px;
+  background: var(--rose);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  box-shadow: 0 8px 18px -8px rgba(180, 68, 93, 0.9);
+}
+.bl-plan h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 24px;
+}
+.bl-plan.plus h2 {
+  color: var(--rose);
+}
+.bl-price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.bl-amount {
+  font-family: var(--font-display);
+  font-size: 44px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.bl-per {
+  color: var(--muted);
+  font-size: 14.5px;
+}
+.bl-plan-sub {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.bl-features {
+  list-style: none;
+  margin: 0;
+  padding: 18px 0 0;
+  border-top: 1px dashed var(--line);
+  display: grid;
+  gap: 11px;
+  align-content: start;
+  flex: 1;
+}
+.bl-features li {
+  position: relative;
+  padding-left: 28px;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.bl-features li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--rose-soft)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-7' fill='none' stroke='%23b4445d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+}
+.bl-features li.lead {
+  padding-left: 0;
+  font-weight: 620;
+  color: var(--ink-2);
+}
+.bl-features li.lead::before {
+  display: none;
+}
+.bl-cta {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+.bl-cta small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.bl-cta-skeleton {
+  display: block;
+  width: 100%;
+  height: 50px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--rose-soft), #fbeef0, var(--rose-soft));
+  background-size: 200% 100%;
+  animation: bl-shimmer 1.4s linear infinite;
+}
+.bl-cta-skeleton.ghost {
+  background: linear-gradient(90deg, var(--bg-2), var(--bg), var(--bg-2));
+  background-size: 200% 100%;
+}
+@keyframes bl-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.bl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 620;
+  background: var(--bg-2);
+  color: var(--ink-2);
+}
+.bl-pill.on {
+  background: var(--rose);
+  color: #fff;
+}
+.bl-plus-on {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  justify-items: center;
+}
+.bl-error {
+  max-width: 860px;
+  margin: 18px auto 0;
+}
+
+/* FAQ */
+.bl-faq {
+  max-width: 720px;
+  margin: 64px auto 0;
+}
+.bl-faq h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 30px;
+  text-align: center;
+  margin: 0 0 20px;
+}
+.bl-faq details {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 0 20px;
+  margin-bottom: 10px;
+}
+.bl-faq summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 17px 28px 17px 0;
+  font-weight: 600;
+  font-size: 15.5px;
+  position: relative;
+}
+.bl-faq summary::-webkit-details-marker {
+  display: none;
+}
+.bl-faq summary::after {
+  content: "+";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 22px;
+  font-weight: 400;
+  color: var(--rose);
+  transition: transform 0.2s;
+}
+.bl-faq details[open] summary::after {
+  transform: translateY(-50%) rotate(45deg);
+}
+.bl-faq details p {
+  margin: 0 0 18px;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+/* Account */
+.bl-account {
+  max-width: 640px;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.bl-account-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 8px 0 6px;
+}
+.bl-account-head p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  word-break: break-all;
+}
+.bl-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f0b4c1, var(--rose) 75%);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 26px;
+  box-shadow: 0 10px 22px -10px rgba(180, 68, 93, 0.8);
+}
+.bl-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(26px, 5vw, 34px);
+  line-height: 1.1;
+}
+.bl-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 22px;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.bl-card.plus {
+  border-color: var(--rose-2);
+  background:
+    radial-gradient(360px 180px at 100% 0%, rgba(215, 123, 142, 0.18), transparent 70%),
+    var(--surface);
+}
+.bl-card > * {
+  max-width: 100%;
+}
+.bl-card h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.bl-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+.bl-plan-line {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.bl-status {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #8a2a2a;
+}
+.bl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.bl-link {
+  color: var(--rose);
+  font-size: 14px;
+  font-weight: 600;
+}
+.bl-small {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.bl-count {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.bl-count strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: var(--rose);
+  font-weight: 500;
+}
+.bl-meter {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.bl-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--rose-2), var(--rose));
+  transition: width 0.4s ease;
+}
+.bl-toast {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  top: 18px;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 32px));
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 18px 40px -16px rgba(42, 28, 25, 0.6);
+  animation: bl-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.bl-toast strong {
+  font-size: 15px;
+}
+.bl-toast span {
+  grid-column: 1;
+  font-size: 13.5px;
+  opacity: 0.8;
+}
+.bl-toast button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
+}
+@keyframes bl-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.97);
+  }
+}
+
+/* Upgrade card (reusable upsell) */
+.upgrade-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--rose-2);
+  background:
+    radial-gradient(300px 140px at 100% 0%, rgba(215, 123, 142, 0.2), transparent 70%),
+    linear-gradient(180deg, #fff6f6, var(--surface));
+}
+.upgrade-card-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--rose);
+  color: #fff;
+  font-size: 18px;
+}
+.upgrade-card-copy {
+  flex: 1;
+  min-width: 0;
+}
+.upgrade-card-copy strong {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 18px;
+  color: var(--ink);
+}
+.upgrade-card-copy p {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+@media (max-width: 720px) {
+  .bl-plans {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+  .bl-plan.plus {
+    order: -1;
+  }
+  .bl-hero {
+    margin: 4px auto 28px;
+  }
+  .bl-hero p {
+    font-size: 15.5px;
+  }
+  .bl-header-link {
+    display: none;
+  }
+  .bl-header .brand-name {
+    font-size: 20px;
+  }
+  .bl-header .account-name {
+    display: none;
+  }
+  .bl-header-nav {
+    min-width: 0;
+  }
+  .bl-faq {
+    margin-top: 48px;
+  }
+  .upgrade-card {
+    flex-wrap: wrap;
+  }
+  .upgrade-card .btn {
+    width: 100%;
+  }
+}

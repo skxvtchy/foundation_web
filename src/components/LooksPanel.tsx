@@ -7,6 +7,8 @@ import { IconSave, IconTrash } from "./icons";
 
 interface Props {
   saved: SavedLook[];
+  /** Look id → image of the user's own face wearing it. */
+  previews?: Record<string, string>;
   hasLayers: boolean;
   onPreset: (preset: LookPreset) => void;
   onApplySaved: (look: SavedLook) => void;
@@ -15,15 +17,23 @@ interface Props {
   onClear: () => void;
 }
 
-export default function LooksPanel({ saved, hasLayers, onPreset, onApplySaved, onDeleteSaved, onSave, onClear }: Props) {
+export default function LooksPanel({ saved, previews = {}, hasLayers, onPreset, onApplySaved, onDeleteSaved, onSave, onClear }: Props) {
   const [name, setName] = useState("");
 
   return (
     <div className="looks">
-      <p className="panel-intro">Start from a finished look, then fine-tune any product.</p>
+      <p className="panel-intro">Here&rsquo;s each look on your own face. Tap one to put it on, then fine-tune any product.</p>
       <div className="look-grid">
         {LOOK_PRESETS.map((look) => (
           <button key={look.id} className="look-card" onClick={() => onPreset(look)}>
+            <span className={`look-preview ${previews[look.id] ? "ready" : ""}`}>
+              {previews[look.id] ? (
+                // eslint-disable-next-line @next/next/no-img-element -- generated on device
+                <img src={previews[look.id]} alt={`You wearing the ${look.name} look`} />
+              ) : (
+                <span className="spinner sm" aria-label="Making preview" />
+              )}
+            </span>
             <span className="look-palette" aria-hidden>
               {look.palette.map((c) => (
                 <span key={c} style={{ background: c }} />

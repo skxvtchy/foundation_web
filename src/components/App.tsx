@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { captureFace, fileToCanvas, type FaceScan } from "@/lib/face/capture";
 import { detectImage, loadDetector } from "@/lib/face/detector";
 import Scanner from "./Scanner";
 import Studio from "./Studio";
-import { IconClose, IconCube, IconLock, IconScan, IconSparkle, IconUpload } from "./icons";
-
-const HeroFace = dynamic(() => import("./HeroFace"), { ssr: false });
+import AccountMenu from "./auth/AccountMenu";
+import Link from "next/link";
+import Landing from "./home/Landing";
+import HomeFooter from "./home/HomeFooter";
+import { IconClose, IconLock } from "./icons";
 
 type Stage = "home" | "scan" | "studio";
 
@@ -56,16 +57,24 @@ export default function App() {
   return (
     <div className={`app stage-${stage}`}>
       <header className="topbar">
-        <button className="brand" onClick={() => setStage(scan ? "studio" : "home")} aria-label="Foundation home">
+        <button className="brand" onClick={() => setStage(scan ? "studio" : "home")} aria-label="Baddies home">
           <span className="brand-mark" aria-hidden>
-            F
+            B
           </span>
-          <span className="brand-name">Foundation</span>
-          <span className="brand-sub">virtual makeup studio</span>
+          <span className="brand-name">Baddies</span>
+          <span className="brand-sub">Skin · Glow · Makeup</span>
         </button>
-        <span className="privacy-pill">
-          <IconLock width={14} height={14} /> On-device &amp; private
-        </span>
+        <div className="topbar-right">
+          {stage === "home" && (
+            <Link className="topbar-link" href="/pricing">
+              Pricing
+            </Link>
+          )}
+          <span className="privacy-pill">
+            <IconLock width={14} height={14} /> Your face stays on your device
+          </span>
+          <AccountMenu />
+        </div>
       </header>
 
       {error && (
@@ -77,94 +86,7 @@ export default function App() {
         </div>
       )}
 
-      {stage === "home" && (
-        <main className="home">
-          <section className="hero">
-            <div className="hero-copy">
-              <span className="eyebrow">
-                <IconSparkle width={14} height={14} /> Scan · Model · Makeup
-              </span>
-              <h1>
-                Your face in 3D.
-                <br />
-                <em>Your makeup, perfected.</em>
-              </h1>
-              <p className="lede">
-                Scan your face with your camera and we&rsquo;ll build a 3D model of it. Find your
-                foundation shade, try on lipstick, blush, liner and full looks — or paint makeup on
-                by hand — and turn the model to see it from every angle.
-              </p>
-              <div className="cta-row">
-                <button
-                  className="btn btn-primary lg"
-                  onClick={() => setStage("scan")}
-                  onPointerEnter={warmUp}
-                  onFocus={warmUp}
-                >
-                  <IconScan /> Scan my face
-                </button>
-                <button className="btn btn-ghost lg" onClick={pickFile} onPointerEnter={warmUp}>
-                  <IconUpload /> Upload a photo
-                </button>
-              </div>
-              <p className="privacy">
-                <IconLock width={15} height={15} /> Everything runs in your browser. Your face is never
-                uploaded.
-              </p>
-            </div>
-            <div className="hero-visual">
-              <HeroFace />
-              <div className="float-card fc-1">
-                <span className="fc-swatch" style={{ background: "#d6a97b" }} />
-                <div>
-                  <strong>220 Golden Sand</strong>
-                  <span>Your foundation match</span>
-                </div>
-              </div>
-              <div className="float-card fc-2">
-                <span className="fc-swatch" style={{ background: "#b3121f" }} />
-                <div>
-                  <strong>Classic Red</strong>
-                  <span>Lipstick · matte</span>
-                </div>
-              </div>
-              <div className="float-card fc-3">
-                <IconCube width={16} height={16} />
-                <div>
-                  <strong>468-point face mesh</strong>
-                  <span>Built from your scan</span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="steps" aria-label="How it works">
-            {[
-              {
-                n: "01",
-                title: "Scan",
-                body: "Look into your camera for two seconds. We track 478 points across your face — or start from a selfie.",
-              },
-              {
-                n: "02",
-                title: "Model",
-                body: "Your scan becomes a smooth 3D model you can rotate, zoom and light, with your true skin tone.",
-              },
-              {
-                n: "03",
-                title: "Makeup",
-                body: "Apply 12 product types and 90+ shades, add your own products, save looks, or try them on live.",
-              },
-            ].map((s) => (
-              <article key={s.n} className="step">
-                <span className="step-n">{s.n}</span>
-                <h2>{s.title}</h2>
-                <p>{s.body}</p>
-              </article>
-            ))}
-          </section>
-        </main>
-      )}
+      {stage === "home" && <Landing onScan={() => setStage("scan")} onUpload={pickFile} warmUp={warmUp} />}
 
       {stage === "scan" && (
         <main className="scan-stage">
@@ -185,12 +107,7 @@ export default function App() {
         </main>
       )}
 
-      {stage === "home" && (
-        <footer className="footer">
-          <span>Foundation — a virtual makeup studio.</span>
-          <span>Face tracking by MediaPipe · 3D by three.js · Built with Next.js</span>
-        </footer>
-      )}
+      {stage === "home" && <HomeFooter />}
 
       <input
         ref={fileRef}

@@ -63,6 +63,32 @@ export interface SkinAnalysis {
   depth: "fair" | "light" | "medium" | "tan" | "deep" | "rich";
   /** Closest foundation shades, best first. */
   matches: Product[];
+  /** The closest shade in each foundation line, best line first. */
+  byLine: Product[];
+  /** Average colour of the darkest 15% of the brows (the hairs) (for picking a brow pencil). */
+  brow: Lab | null;
+}
+
+/** Undertone of a shade from its hue, for shades whose name doesn't say. */
+export function undertoneOf(hex: string): "cool" | "neutral" | "warm" {
+  const lab = rgbToLab(hexToRgb(hex));
+  const hue = (Math.atan2(lab.b, lab.a) * 180) / Math.PI;
+  return hue < 52 ? "cool" : hue > 62 ? "warm" : "neutral";
+}
+
+/** The product of a type closest to a target colour. */
+export function closestTo(target: Lab, products: Product[]): Product | undefined {
+  let best: Product | undefined;
+  let bestD = Infinity;
+  for (const p of products) {
+    const lab = rgbToLab(hexToRgb(p.shade));
+    const d = Math.hypot(lab.L - target.L, (lab.a - target.a) * 1.3, lab.b - target.b);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
 }
 
 /**
@@ -135,7 +161,7 @@ export function analyzeSkin(
     // Lightness is the channel lighting distorts most, so lean on redness and
     // yellowness (which track skin depth and undertone) more than on L.
     const de = Math.sqrt((0.6 * (lab.L - avg.L)) ** 2 + (1.6 * (lab.a - avg.a)) ** 2 + (lab.b - avg.b) ** 2);
-    const toneBonus = p.undertone === undertone ? -3 : 0;
+    const toneBonus = (p.undertone ?? undertoneOf(p.shade)) === undertone ? -3 : 0;
     return { p, score: de + toneBonus };
   });
   scored.sort((x, y) => x.score - y.score);
@@ -145,5 +171,60 @@ export function analyzeSkin(
   const depth: SkinAnalysis["depth"] =
     L > 80 ? "fair" : L > 70 ? "light" : L > 61 ? "medium" : L > 50 ? "tan" : L > 38 ? "deep" : "rich";
 
-  return { skin, undertone, depth, matches: scored.slice(0, 3).map((s) => s.p) };
+  const byLine: Product[] = [];
+  const seenLines = new Set<string>();
+  for (const { p } of scored) {
+    const line = p.line ?? p.id;
+    if (seenLines.has(line)) continue;
+    seenLines.add(line);
+    byLine.push(p);
+  }
+
+  return { skin, undertone, depth, matches: scored.slice(0, 3).map((s) => s.p), byLine, brow: sampleBrows(ctx, pts) };
+}
+
+/** Darker half of the pixels inside both brows: the hair, not the skin between hairs. */
+function sampleBrows(ctx: CanvasRenderingContext2D, pts: FacePoints): Lab | null {
+  const samples: Lab[] = [];
+  for (const s of SIDES) {
+    const poly = [...pts.pick(s.browUpper), ...pts.pick(s.browLower).reverse()];
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const p of poly) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+    const x0 = Math.max(0, Math.floor(minX));
+    const y0 = Math.max(0, Math.floor(minY));
+    const w = Math.min(ctx.canvas.width - x0, Math.ceil(maxX - minX));
+    const h = Math.min(ctx.canvas.height - y0, Math.ceil(maxY - minY));
+    if (w < 2 || h < 2) continue;
+    const data = ctx.getImageData(x0, y0, w, h).data;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!inside(poly, x0 + x + 0.5, y0 + y + 0.5)) continue;
+        const i = (y * w + x) * 4;
+        samples.push(rgbToLab({ r: data[i], g: data[i + 1], b: data[i + 2] }));
+      }
+    }
+  }
+  if (samples.length < 12) return null;
+  samples.sort((p, q) => p.L - q.L);
+  const kept = samples.slice(0, Math.max(6, Math.floor(samples.length * 0.15)));
+  const n = kept.length;
+  return kept.reduce((acc, s) => ({ L: acc.L + s.L / n, a: acc.a + s.a / n, b: acc.b + s.b / n }), { L: 0, a: 0, b: 0 });
+}
+
+function inside(poly: { x: number; y: number }[], x: number, y: number) {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
 }
