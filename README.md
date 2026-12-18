@@ -1,29 +1,17 @@
-# Baddies — your skin, but thriving
+# Baddies: waitlist site
 
-Baddies helps you get your best skin and your best look:
+The landing page and email waitlist for **Baddies**, the AI makeup app: take a selfie, try any
+look on your own face, then follow a step-by-step tutorial with shades matched to your skin.
 
-- **Skin check** — scan your face (or upload a selfie) for a skin report (even tone, redness,
-  oil balance, smoothness, under-eyes, glow) and a personal AM/PM routine of real, widely available
-  skincare products. General guidance, not medical advice.
-- **AI glow-ups** — see yourself in 10 makeup looks and 8 hairstyles, generated on *your* face with
-  Higgsfield AI, with focus areas (dark circles, redness, sparse brows…). Each glow-up turns into
-  the list of real products that recreate it.
-- **Makeup try-on** — 150+ real shades (Fenty, MAC, NARS, Rare Beauty, Urban Decay, Maybelline…)
-  blended realistically onto your own photo; foundation shade match in every brand.
-- **Shop** — every product links to Amazon with your Associates tag (commission on qualifying
-  purchases), with the required disclosure.
-- **Accounts** — sign up, onboarding, sign in, forgot/reset password (Supabase Auth).
-- **Baddies+** — Stripe subscription: more glow-ups (free accounts get 3) and skin progress
-  tracking.
-- **Analytics** — first-party events in your own Supabase, with an owner-only dashboard at
-  `/admin`.
-
-Your face never leaves your device, except when you tick the box to create an AI glow-up, which
-sends your scan to Higgsfield for that request (deleted from Higgsfield as soon as the image is
-back). Skin check-ins store numbers only, never photos.
-
-**Going live:** see [`docs/SETUP.md`](docs/SETUP.md) for every key and dashboard setting
-(Supabase, Higgsfield, Stripe, Amazon Associates, analytics).
+- **Email waitlist** with a "you're #N on the list" success state, a share button, spam
+  protection (honeypot and rate limit) and duplicate handling.
+- **Waitlist API**: `POST /api/waitlist` (or `POST /waitlist`) to sign people up from anywhere,
+  and `GET /api/waitlist` to check it's set up. `/waitlist` is also a short link to the form.
+- **AI looks by Higgsfield.** Every portrait on the site was generated with
+  [Higgsfield AI](https://higgsfield.ai): Soul 2.0 for the looks, and the before/after slider is a
+  real Seedream 5.5 makeup edit of the "before" photo.
+- Live waitlist count in the hero (it appears once 50 people have joined), a share card for links
+  (`opengraph-image.tsx`), and scroll and hover animations that respect reduced-motion settings.
 
 ## Run it locally
 
@@ -37,33 +25,53 @@ npm install
 npm run dev
 ```
 
-Then open <http://localhost:3000>. The camera needs a secure context, which `localhost`
-counts as; on another device use HTTPS. No camera? Use **Upload a photo**.
+Open <http://localhost:3000>. With no keys set, sign-ups are saved to `.data/waitlist.json`
+(git-ignored) so you can try the form straight away. That fallback only runs in development.
 
-`npm install` copies MediaPipe's WASM runtime into `public/mediapipe`, and `npm run dev` /
-`npm run build` download the face model into `public/models` (if that download fails, the
-app loads the model from Google's CDN instead). Both folders are git-ignored.
+## Go live: store sign-ups in Supabase
 
-### API keys (`.env.local`)
+1. Create a project at [supabase.com](https://supabase.com). The free tier is plenty.
+2. In **SQL Editor**, paste [`supabase/migrations/001_waitlist.sql`](supabase/migrations/001_waitlist.sql) and run it.
+3. Copy the template and fill in the keys from **Project Settings → API**:
 
-Copy the template and fill it in. `.env.local` is git-ignored, so keys never get committed.
+   ```bash
+   cp .env.example .env.local
+   ```
+
+   | Key | What it is |
+   | --- | --- |
+   | `SUPABASE_URL` | Project URL |
+   | `SUPABASE_SERVICE_ROLE_KEY` | The `service_role` (secret) key. Server-only, never `NEXT_PUBLIC_` |
+   | `NEXT_PUBLIC_SITE_URL` | Your public URL, for link previews |
+
+4. Add the same variables to your host (for example Vercel → Settings → Environment Variables) and deploy.
+
+5. Open `https://your-site/api/waitlist`. It should say `"ready": true`. If it says the table
+   doesn't exist, step 2 hasn't been run on that Supabase project.
+
+Sign-ups show up in Supabase under **Table Editor → waitlist**, and you can export them as CSV from
+there. The table has Row Level Security on with no policies, so only the server (using the service
+key) can read or write emails.
+
+## Waitlist API
+
+The site's forms and the API share the same validation, spam protection and storage.
 
 ```bash
-cp .env.example .env.local
+curl -X POST https://your-site/api/waitlist \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "you@example.com"}'
 ```
 
-| Keys | Turns on |
+| Request | Response |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Accounts, subscriptions, check-ins, analytics |
-| `HF_API_KEY_ID`, `HF_API_KEY_SECRET` (and `HF_CREDENTIALS` for the SDK example) | AI glow-ups |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID`, `NEXT_PUBLIC_PLUS_PRICE_LABEL` | Baddies+ |
-| `NEXT_PUBLIC_AMAZON_TAG`, `NEXT_PUBLIC_AMAZON_DOMAIN` | Amazon commission |
-| `ADMIN_EMAILS` | `/admin` analytics dashboard |
-
-Where to find each one, the database migrations to run and the dashboard settings are in
-[`docs/SETUP.md`](docs/SETUP.md). Restart `npm run dev` after editing `.env.local`. Every feature
-degrades gracefully while its keys are missing (e.g. no Supabase → accounts are off and glow-ups
-don't need sign-in, handy locally).
+| `POST /api/waitlist` or `POST /waitlist`, JSON `{"email": "…"}` or a form post with `email` | `201 {"ok": true, "position": 12, "already": false}` |
+| Same email again (any capitalisation) | `200 {"ok": true, "position": 12, "already": true}` |
+| Not a valid email | `400 {"ok": false, "error": "…"}` |
+| More than 8 tries in 10 minutes from one IP | `429` |
+| Waitlist not set up (no keys, or table missing) | `503` |
+| `GET /api/waitlist` | `{"ok", "storage", "ready", "message"}`: is it set up? No emails or counts |
+| `GET /waitlist` | Redirects to the signup form, for bios and posts |
 
 Production build:
 
@@ -71,37 +79,26 @@ Production build:
 npm run build && npm start
 ```
 
-## How it works
+## Where things live
 
-| Piece | Where |
+| Piece | File |
 | --- | --- |
-| Face tracking (MediaPipe Face Landmarker, image + video modes) | `src/lib/face/detector.ts` |
-| Crop the face and re-express landmarks for the texture | `src/lib/face/capture.ts` |
-| Landmark regions (lips, lids, crease, brows, cheeks…) | `src/lib/face/landmarks.ts` |
-| Makeup renderer: feathered masks + blend modes per product, roughness map, brush strokes | `src/lib/makeup/render.ts` |
-| Lab colour math for per-pixel makeup | `src/lib/makeup/pixel.ts` |
-| Real products, looks, styles | `src/lib/makeup/catalog.ts` |
-| Glow-up → product recommendations | `src/lib/makeup/glowup.ts`, `src/components/GlowupPanel.tsx` |
-| Glow-up generation (server, Higgsfield) | `src/app/api/glowup/route.ts`, `src/lib/server/glowup.ts` |
-| Looks, hairstyles, focus areas | `src/lib/glowup-styles.ts` |
-| Skin analysis, routine, skincare catalog | `src/lib/skin/`, `src/components/skin/` |
-| Subscription (Stripe), quotas, pricing, account | `src/lib/billing/`, `src/app/api/stripe/`, `src/app/{pricing,account}`, `src/components/billing/` |
-| Amazon affiliate links | `src/lib/affiliate.ts`, `src/components/ShopButton.tsx` |
-| Analytics and `/admin` dashboard | `src/lib/analytics/`, `src/app/api/{track,admin}/`, `src/app/admin/`, `supabase/migrations/002_analytics.sql` |
-| Database migrations | `supabase/migrations/` |
-| Seedance 2.5 SDK example (`npm run seedance`) | `examples/seedance/index.ts` |
-| Accounts (Supabase) | `src/lib/supabase/`, `src/components/auth/`, `src/app/{login,signup,forgot-password,onboarding,auth}` |
-| Skin analysis and shade matching (CIELAB) | `src/lib/makeup/color.ts` |
-| Camera scan flow | `src/components/Scanner.tsx` |
-| Live try-on | `src/components/LiveView.tsx` |
-| Studio state, undo/redo, panels | `src/components/Studio.tsx` and siblings |
+| Page and copy | `src/app/page.tsx` |
+| Styles (one file, tokens at the top) | `src/app/globals.css` |
+| Waitlist form, success and share state | `src/components/WaitlistForm.tsx` |
+| Joining: validation, honeypot, rate limit (shared by forms and API) | `src/lib/join.ts`, `src/lib/rate-limit.ts` |
+| Form Server Action | `src/app/actions.ts` |
+| Waitlist API and `/waitlist` short link | `src/app/api/waitlist/route.ts`, `src/app/waitlist/route.ts` |
+| Storage (Supabase, or a local file in development) | `src/lib/waitlist.ts` |
+| Live count (cached for a minute) | `src/components/WaitlistCount.tsx` |
+| Hero phone mockup | `src/components/PhoneMockup.tsx` |
+| Before/after slider | `src/components/BeforeAfter.tsx` |
+| Looks (names, copy, images) | `src/lib/looks.ts`, `src/assets/looks/` |
+| Link preview card | `src/app/opengraph-image.tsx` |
+| Database table | `supabase/migrations/001_waitlist.sql` |
 
-Makeup is applied to the scan photo using the landmarks, so every product lands in the same
-place on the photo and in the live view. Each product is a soft-edged region whose pixels are recoloured in CIELAB relative
-to the skin underneath, which keeps the skin's own texture and shading.
+To swap a look, drop a new 1200×1600 JPEG into `src/assets/looks/` and edit its entry in
+`src/lib/looks.ts`.
 
-## Credits
-
-- Face mesh topology from MediaPipe's canonical face model (Apache-2.0, Google LLC).
-- Face tracking: [@mediapipe/tasks-vision](https://www.npmjs.com/package/@mediapipe/tasks-vision).
-- 3D: [three.js](https://threejs.org). Framework: [Next.js](https://nextjs.org).
+The earlier Baddies studio app (skin check, try-on, accounts, Stripe) is still in the git history
+before this rewrite if you want to bring parts of it back.

@@ -1,32 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Inter } from "next/font/google";
+import { DM_Sans, Instrument_Serif } from "next/font/google";
 import "./globals.css";
-import "@/styles/skin.css";
-import "@/styles/home.css";
-import "@/styles/billing.css";
-import { AuthProvider } from "@/components/auth/AuthProvider";
-import PageViewTracker from "@/components/analytics/PageViewTracker";
-import SetupChecklist from "@/components/dev/SetupChecklist";
 
-const display = Fraunces({
+const display = Instrument_Serif({
   variable: "--font-display",
   subsets: ["latin"],
+  weight: "400",
   style: ["normal", "italic"],
 });
 
-const sans = Inter({
+const sans = DM_Sans({
   variable: "--font-sans",
   subsets: ["latin"],
 });
 
+const title = "Baddies: try any makeup look on your own face";
+const description =
+  "Baddies is the AI makeup app that shows you how any look hits on your face, then walks you through recreating it, shade-matched to your skin. Join the waitlist for early access.";
+
 export const metadata: Metadata = {
-  title: "Baddies — Your skin, but thriving",
-  description:
-    "Scan your face for a skin report and a routine of real products, see AI glow-ups on your own face, and try real makeup shades on your own photo.",
+  metadataBase: process.env.NEXT_PUBLIC_SITE_URL ? new URL(process.env.NEXT_PUBLIC_SITE_URL) : undefined,
+  title,
+  description,
+  openGraph: { title, description, siteName: "Baddies", type: "website" },
+  twitter: { card: "summary_large_image", title, description },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#fdf4f2",
+  themeColor: "#0c0709",
+  colorScheme: "dark",
   width: "device-width",
   initialScale: 1,
 };
@@ -34,13 +36,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${display.variable} ${sans.variable}`}>
-      <body>
-        <AuthProvider>
-          <PageViewTracker />
-          {children}
-          <SetupChecklist />
-        </AuthProvider>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
