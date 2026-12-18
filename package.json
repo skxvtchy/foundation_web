@@ -10,7 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seedance": "tsx --env-file=.env.local examples/seedance/index.ts"
+    "seedance": "tsx --env-file=.env.local examples/seedance/index.ts",
+    "setup": "tsx scripts/setup.ts"
   },
   "dependencies": {
     "@higgsfield/client": "^0.2.6",
@@ -25,11 +26,13 @@
   },
   "devDependencies": {
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.187.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "pg": "^8.23.1",
     "tsx": "^4.23.16",
     "typescript": "^5"
   }

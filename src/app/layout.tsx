@@ -4,6 +4,8 @@ import "./globals.css";
 import "@/styles/skin.css";
 import "@/styles/home.css";
 import "@/styles/billing.css";
+import "@/styles/tutorial.css";
+import "@/styles/diary.css";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import PageViewTracker from "@/components/analytics/PageViewTracker";
 import SetupChecklist from "@/components/dev/SetupChecklist";
