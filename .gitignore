@@ -41,6 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# generated at install / dev time
-/public/mediapipe/
-/public/models/
+
+# local waitlist sign-ups (development only)
+/.data/
