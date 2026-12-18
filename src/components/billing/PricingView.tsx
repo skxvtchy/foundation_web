@@ -21,8 +21,9 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     a: (
       <>
         Up to {PLUS_GLOWUPS_PER_MONTH} AI glow-ups a month (a fair-use limit that refreshes on the 1st), every makeup look
-        and hairstyle, and skin progress tracking so you can see how your skin changes week by week, with your routine
-        updated as it does. The skin scan, routine, shade match and makeup try-on stay free for everyone.
+        and hairstyle, skin progress tracking so you can see how your skin changes week by week, and diary insights
+        that show what helps your skin. The skin scan, routine, step-by-step tutorials, skin diary and shade match stay
+        free for everyone.
       </>
     ),
   },
@@ -30,7 +31,8 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     q: "What's free?",
     a: (
       <>
-        Everything on the left: your skin scan and AM/PM routine, trying shades on your own photo, foundation shade match and{" "}
+        Everything on the left: your skin scan and AM/PM routine, step-by-step makeup tutorials on your own photo, your
+        skin diary, foundation shade match and{" "}
         {FREE_GLOWUPS} AI glow-ups to try it out. No card needed.
       </>
     ),
@@ -173,8 +175,8 @@ export default function PricingView() {
             Your glow-up, <em>your pace</em>
           </h1>
           <p>
-            Start free with your skin scan, routine and shade match. Join Baddies+ when you want more glow-ups and to watch
-            your skin get better over time.
+            Start free with your skin scan, routine, makeup tutorials and skin diary. Join Baddies+ when you want more
+            glow-ups and to watch your skin get better over time.
           </p>
         </section>
 

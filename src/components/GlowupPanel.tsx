@@ -40,6 +40,10 @@ interface Props {
   onApplyAll: (layers: Layers) => void;
   onApplyOne: (type: ProductType, productId: string, intensity: number, style?: string) => void;
   appliedIds: Set<string>;
+  /** Told whenever the recommended products change (null = none yet). */
+  onRecs?: (recs: Recommendation[] | null) => void;
+  /** Learn the recommended look step by step in the tutorial. */
+  onStartTutorial?: (recs: Recommendation[]) => void;
 }
 
 interface Shot {
@@ -62,7 +66,7 @@ const areasAll = Object.keys(FOCUS_AREAS) as FocusArea[];
  * on the user's own face, then each result turns into the real products
  * that recreate it, which can go straight onto the user's model.
  */
-export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyOne, appliedIds }: Props) {
+export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyOne, appliedIds, onRecs, onStartTutorial }: Props) {
   const auth = useAuth();
   const [picked, setPicked] = useState<GlowupStyle[]>(["baddie"]);
   const [hair, setHair] = useState<HairStyle>("keep");
@@ -82,6 +86,14 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
   const fileRef = useRef<HTMLInputElement>(null);
   const [bareUrl] = useState(() => scan.image.toDataURL("image/jpeg", 0.9));
   const urls = useRef<string[]>([]);
+  const onRecsRef = useRef(onRecs);
+  useEffect(() => {
+    onRecsRef.current = onRecs;
+  });
+  // Lift results up so the Tutorial tab can teach them, even after this panel closes.
+  useEffect(() => {
+    if (recs) onRecsRef.current?.(recs);
+  }, [recs]);
 
   useEffect(() => {
     if (!auth.session) return;
@@ -415,6 +427,11 @@ export default function GlowupPanel({ scan, skin, products, onApplyAll, onApplyO
           ) : (
             <>
               <p className="muted small">Follow these steps in order to recreate this look.</p>
+              {onStartTutorial && (
+                <button className="btn btn-primary full" onClick={() => onStartTutorial(recs)} data-testid="glowup-tutorial">
+                  <IconSparkle /> Learn this look step by step
+                </button>
+              )}
               <ol className="rec-list steps">
                 {recs.map((r, i) => (
                   <li key={r.type}>

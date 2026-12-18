@@ -16,6 +16,7 @@ export default function HomeFooter() {
           </div>
         </div>
         <nav className="lp-footer-links" aria-label="Footer">
+          <Link href="/diary">Skin diary</Link>
           <Link href="/pricing">Pricing</Link>
           <Link href="/signup">Sign up</Link>
           <Link href="/login">Sign in</Link>

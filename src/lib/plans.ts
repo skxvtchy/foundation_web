@@ -16,7 +16,8 @@ export const PLANS = {
     price: "$0",
     features: [
       "Skin scan and personal AM/PM routine",
-      "Try 150+ real makeup shades on your own photo",
+      "Step-by-step makeup tutorials on your own photo",
+      "Skin diary",
       "Foundation shade match in every brand",
       `${FREE_GLOWUPS} AI glow-ups to try it out`,
     ],
@@ -28,7 +29,7 @@ export const PLANS = {
       `Up to ${PLUS_GLOWUPS_PER_MONTH} AI glow-ups a month`,
       "Every makeup look and hairstyle",
       "Skin progress tracking: see your skin improve week by week",
-      "Routine updates as your skin changes",
+      "Diary insights: what helps your skin, and what doesn't",
       "Cancel any time",
     ],
   },

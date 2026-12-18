@@ -1,1 +1,542 @@
-/* tutorial styles */
+/* ---- Step-by-step makeup tutorial ----------------------------------------- */
+
+.tutorial {
+  display: grid;
+  gap: 14px;
+  padding: 16px 16px 24px;
+  color: var(--ink);
+}
+.tutorial-kicker {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rose);
+}
+.tutorial-hero {
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, var(--rose-soft) 0%, var(--peach) 100%);
+}
+.tutorial-hero h2,
+.tutorial-head h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 24px;
+  line-height: 1.15;
+  margin: 4px 0 6px;
+}
+.tutorial-hero p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Big tappable rows: glow-up entry and the call-to-action card */
+.tutorial-glowup,
+.tutorial-cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--rose-2);
+  background: #fff;
+  color: var(--ink);
+  box-shadow: var(--shadow-soft);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.tutorial-glowup:hover,
+.tutorial-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow);
+}
+.tutorial-glowup > svg {
+  flex: none;
+  color: var(--rose);
+}
+.tutorial-glowup.quiet {
+  border-color: var(--line);
+  box-shadow: none;
+}
+.tutorial-glowup > span:nth-child(2),
+.tutorial-cta > span:nth-child(2) {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.tutorial-glowup strong,
+.tutorial-cta strong {
+  font-size: 15.5px;
+}
+.tutorial-glowup span span,
+.tutorial-cta span span {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.tutorial-go {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--rose);
+  color: #fff;
+  font-weight: 700;
+}
+.tutorial-cta {
+  background: linear-gradient(135deg, #fff 0%, var(--rose-soft) 100%);
+}
+.tutorial-cta-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--rose);
+  color: #fff;
+}
+.looks-cta {
+  padding: 14px 16px 0;
+}
+
+/* Look picker */
+.tutorial .panel-subhead {
+  margin: 4px 0 0;
+  padding: 0;
+}
+.tutorial-picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.tutorial-pick {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+.tutorial-pick:hover,
+.tutorial-pick:focus-visible {
+  border-color: var(--rose-2);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow);
+}
+.tutorial-pick strong {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 16px;
+  padding: 0 4px;
+}
+.tutorial-pick-meta {
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+/* Player */
+.tutorial-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tutorial-head h2 {
+  margin-bottom: 0;
+}
+.tutorial-progress {
+  display: grid;
+  gap: 10px;
+}
+.tutorial-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--rose-soft);
+  overflow: hidden;
+}
+.tutorial-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--rose-2), var(--rose));
+  transition: width 0.4s ease;
+}
+.tutorial-dots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tutorial-dots button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--line-2);
+  background: #fff;
+  transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+.tutorial-dots button.prep {
+  border-style: dashed;
+}
+.tutorial-dots button.done {
+  background: var(--rose-2);
+  border-color: var(--rose-2);
+}
+.tutorial-dots button.on {
+  background: var(--rose);
+  border-color: var(--rose);
+  transform: scale(1.18);
+  box-shadow: 0 0 0 4px var(--rose-soft);
+}
+.tutorial-dots button.finish {
+  border-radius: 7px;
+}
+
+.tutorial-step,
+.tutorial-finish {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: var(--shadow-soft);
+  animation: tutorial-in 0.35s ease both;
+}
+@keyframes tutorial-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-step,
+  .tutorial-finish {
+    animation: none;
+  }
+}
+.tutorial-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--rose);
+}
+.tutorial-title {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 28px;
+  line-height: 1.1;
+  margin: -6px 0 0;
+}
+.tutorial-product {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--bg);
+}
+.tutorial-product .swatch {
+  flex: none;
+  pointer-events: none;
+}
+.tutorial-product > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.tutorial-product strong {
+  font-size: 16.5px;
+  line-height: 1.25;
+}
+.tutorial-product span {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.tutorial-how h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.tutorial-how p {
+  margin: 0;
+  font-size: 16.5px;
+  line-height: 1.55;
+}
+.tutorial-tip {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--butter);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.tutorial-tip strong {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rose-deep);
+}
+.tutorial-prep-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tutorial-prep-icons span {
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--mint);
+  font-size: 14px;
+  font-weight: 560;
+}
+.tutorial-shop .shop-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.tutorial-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  background: linear-gradient(180deg, rgba(255, 251, 250, 0) 0%, var(--surface) 30%);
+}
+.tutorial-nav .btn {
+  min-height: 48px;
+  font-size: 15.5px;
+}
+.tutorial-nav .btn-primary {
+  grid-column: 3;
+  padding-left: 22px;
+  padding-right: 22px;
+}
+.tutorial-skip {
+  justify-self: center;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tutorial-keys {
+  margin: -6px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (hover: none) {
+  .tutorial-keys {
+    display: none;
+  }
+}
+
+/* Finish */
+.tutorial-finish {
+  text-align: center;
+  background: linear-gradient(180deg, var(--rose-soft) 0%, #fff 40%);
+}
+.tutorial-confetti {
+  font-size: 34px;
+}
+.tutorial-finish h3 {
+  margin: -4px 0 0;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 32px;
+}
+.tutorial-finish > p {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.tutorial-kit {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+  display: grid;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+.tutorial-kit li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tutorial-kit li .swatch {
+  pointer-events: none;
+}
+.tutorial-kit li > div {
+  display: grid;
+  min-width: 0;
+}
+.tutorial-kit strong {
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+.tutorial-kit-type {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tutorial-finish .disclosure {
+  margin: 0;
+}
+
+/* Stage */
+.tutorial-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(29, 18, 22, 0.72);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* Looks tab: card + "Step by step" */
+.look-card-wrap {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.look-card-wrap .look-card {
+  height: 100%;
+}
+.look-steps-btn {
+  border: 1px solid var(--rose-2);
+  background: var(--rose-soft);
+  color: var(--rose-deep);
+  border-radius: 999px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.look-steps-btn:hover {
+  background: var(--rose);
+  border-color: var(--rose);
+  color: #fff;
+}
+
+@media (max-width: 980px) {
+  .studio.tutorial-on .stage {
+    height: 56dvh;
+    min-height: 360px;
+  }
+}
+@media (max-width: 640px) {
+  .tutorial {
+    padding: 14px 12px 20px;
+  }
+  .tutorial-title {
+    font-size: 26px;
+  }
+  .tutorial-nav .btn-primary {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* Studio on phones: never wider than the screen. The single grid column
+   must be allowed to shrink below its children's min-content width. */
+@media (max-width: 980px) {
+  .studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio > .stage,
+  .studio > .panel {
+    min-width: 0;
+  }
+}
+@media (max-width: 640px) {
+  .studio {
+    padding: 0 8px 8px;
+  }
+  .stage-bar {
+    left: 8px;
+    right: 8px;
+    gap: 6px;
+  }
+  .stage-bar .tools {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+  .stage-bar .tools .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .stage-bar .tools .divider {
+    margin: 0 2px;
+  }
+  .split-label {
+    max-width: 42%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .split-label.left {
+    left: 8px;
+  }
+  .split-label.right {
+    right: 8px;
+  }
+}
+
+/* Dots stay on one line however many steps a look has. */
+.tutorial-dots {
+  flex-wrap: nowrap;
+}
+.tutorial-dots li {
+  flex: 0 1 22px;
+  min-width: 8px;
+  display: grid;
+  place-items: center;
+}
+.tutorial-dots button {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}

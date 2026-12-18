@@ -21,6 +21,11 @@ import {
 import { analyzeSkin, closestTo, hexToRgb, rgbToLab } from "@/lib/makeup/color";
 import { MakeupRenderer } from "@/lib/makeup/render";
 import { loadKit, loadLooks, saveKit, saveLooks, type SavedLook } from "@/lib/storage";
+import { recommendationsToLayers, type Recommendation } from "@/lib/makeup/glowup";
+import { buildTutorial } from "@/lib/makeup/tutorial";
+import { track } from "@/lib/analytics/track";
+import TutorialStage from "./tutorial/TutorialStage";
+import { TutorialPicker, TutorialPlayer, type TutorialRun } from "./tutorial/TutorialPanel";
 import type { PaintHandlers } from "./paint";
 import PhotoView from "./PhotoView";
 import LiveView from "./LiveView";
@@ -50,7 +55,7 @@ import {
 } from "./icons";
 
 type View = "photo" | "live";
-type Tab = Category | "skin" | "glowup" | "looks" | "kit";
+type Tab = Category | "skin" | "tutorial" | "glowup" | "looks" | "kit";
 
 interface History {
   past: Look[];
@@ -113,6 +118,11 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
   const [compare, setCompare] = useState(false);
   const [toast, setToast] = useState("");
   const liveCanvas = useRef<HTMLCanvasElement | null>(null);
+  /** The look being taught, its layers, and the current step (steps.length = finish card). */
+  const [tutorial, setTutorial] = useState<(TutorialRun & { layers: Layers }) | null>(null);
+  const [tutorialStep, setTutorialStep] = useState(0);
+  /** Latest AI glow-up recommendations, so the tutorial can teach them. */
+  const [glowupRecs, setGlowupRecs] = useState<Recommendation[] | null>(null);
 
   const products = useMemo(() => [...DEFAULT_PRODUCTS, ...kit], [kit]);
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -126,6 +136,25 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
       ),
     [scan],
   );
+  const tutorialSteps = useMemo(
+    () => (tutorial ? buildTutorial(tutorial.layers, productMap) : []),
+    [tutorial, productMap],
+  );
+  const tutorialOn = tab === "tutorial" && !!tutorial;
+  const tutorialIdx = Math.min(tutorialStep, tutorialSteps.length);
+  /** While a tutorial runs, the photo shows only the makeup up to the current step. */
+  const tutorialLayers: Layers | null = !tutorialOn
+    ? null
+    : tutorialIdx < tutorialSteps.length
+      ? tutorialSteps[tutorialIdx].cumulativeLayers
+      : tutorial!.layers;
+  const tutorialBefore: Layers =
+    tutorialOn && tutorialIdx > 0
+      ? tutorialIdx < tutorialSteps.length
+        ? tutorialSteps[tutorialIdx - 1].cumulativeLayers
+        : {}
+      : {};
+
   const matchedIds = useMemo(() => new Set(skin?.matches.slice(0, 1).map((p) => p.id) ?? []), [skin]);
 
   const [brush, setBrush] = useState<BrushSettings>(() => ({
@@ -138,19 +167,20 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
 
   // ---- Rendering (coalesced to one render per animation frame) ----------
   const pending = useRef({ base: true, layers: true, strokes: true });
-  const latest = useRef({ look, productMap });
+  const latest = useRef({ look, productMap, tutorialLayers });
   const frame = useRef(0);
   useEffect(() => {
-    latest.current = { look, productMap };
+    latest.current = { look, productMap, tutorialLayers };
   });
 
   const flush = useCallback(() => {
     frame.current = 0;
     const p = pending.current;
-    const { look, productMap } = latest.current;
+    const { look, productMap, tutorialLayers } = latest.current;
     if (p.base) renderer.setBase(scan.image, scan.image.width, scan.image.height, scan.landmarks);
-    if (p.base || p.layers) renderer.renderLayers(look.layers, productMap);
-    renderer.renderStrokes(look.strokes);
+    // A running tutorial overrides the look (without touching undo history).
+    if (p.base || p.layers) renderer.renderLayers(tutorialLayers ?? look.layers, productMap);
+    renderer.renderStrokes(tutorialLayers ? [] : look.strokes);
     pending.current = { base: false, layers: false, strokes: false };
   }, [renderer, scan]);
 
@@ -167,7 +197,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
   }, [scan, schedule]);
   useEffect(() => {
     schedule({ layers: true });
-  }, [look.layers, productMap, schedule]);
+  }, [look.layers, productMap, tutorialLayers, schedule]);
   useEffect(() => {
     schedule({ strokes: true });
   }, [look.strokes, schedule]);
@@ -264,6 +294,26 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
       return layers;
     },
     [products, skin],
+  );
+
+  // ---- Tutorial ------------------------------------------------------------
+  const startTutorial = useCallback((run: TutorialRun, layers: Layers) => {
+    setTutorial({ ...run, layers });
+    setTutorialStep(0);
+    setTab("tutorial");
+    setView("photo");
+    setBrush((b) => ({ ...b, active: false }));
+    track("tutorial_started", { look: run.id, source: run.source });
+  }, []);
+  const startPresetTutorial = useCallback(
+    (preset: LookPreset, source: TutorialRun["source"]) =>
+      startTutorial({ id: preset.id, name: preset.name, source }, resolvePreset(preset)),
+    [startTutorial, resolvePreset],
+  );
+  const startGlowupTutorial = useCallback(
+    (recs: Recommendation[]) =>
+      startTutorial({ id: "glowup", name: "My glow-up look", source: "glowup" }, recommendationsToLayers(recs)),
+    [startTutorial],
   );
 
   // ---- Look previews: every ready-made look rendered on the user's own photo ----
@@ -396,7 +446,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
   const brushOn = brush.active && view !== "live";
 
   return (
-    <div className="studio">
+    <div className={`studio ${tutorialOn ? "tutorial-on" : ""}`}>
       <section className="stage" aria-label="Your face">
         <div className="stage-bar">
           <div className="segmented" role="tablist" aria-label="View">
@@ -437,7 +487,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
               <IconRedo />
             </button>
             <span className="divider" />
-            {view !== "live" && (
+            {view !== "live" && !tutorialOn && (
               <button
                 className={`icon-btn light ${brush.active ? "on" : ""}`}
                 onClick={() => setBrush((b) => ({ ...b, active: !b.active }))}
@@ -466,7 +516,31 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
         </div>
 
         <div className="viewport">
-          {view === "photo" && (
+          {view === "photo" && tutorialOn && (
+            <TutorialStage
+              scan={scan}
+              renderer={renderer}
+              before={tutorialBefore}
+              products={productMap}
+              stepKey={`${tutorial!.id}:${tutorialIdx}`}
+              beforeLabel={
+                tutorialIdx >= tutorialSteps.length || tutorialIdx <= 1 ? "Before" : `Step ${tutorialIdx - 1}`
+              }
+              afterLabel={
+                tutorialIdx >= tutorialSteps.length
+                  ? "Full look"
+                  : tutorialSteps[tutorialIdx]?.kind === "makeup"
+                    ? `Step ${tutorialIdx}`
+                    : "Prep"
+              }
+              caption={
+                tutorialIdx >= tutorialSteps.length
+                  ? `${tutorial!.name} · done!`
+                  : tutorialSteps[tutorialIdx]?.title
+              }
+            />
+          )}
+          {view === "photo" && !tutorialOn && (
             <PhotoView
               renderer={renderer}
               brush={{ active: brushOn, size: brush.size }}
@@ -475,7 +549,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
             />
           )}
           {view === "live" && (
-            <LiveView layers={look.layers} products={productMap} compare={compare} canvasRef={liveCanvas} />
+            <LiveView layers={tutorialLayers ?? look.layers} products={productMap} compare={compare} canvasRef={liveCanvas} />
           )}
 
           {compare && view !== "photo" && <div className="stage-pill top">Before</div>}
@@ -498,7 +572,24 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
         </div>
 
         <div className="applied" aria-label="Applied products">
-          {hasLayers ? (
+          {tutorialOn ? (
+            tutorialLayers && Object.keys(tutorialLayers).length ? (
+              LAYER_ORDER.filter((t) => tutorialLayers[t]).map((t) => {
+                const p = productMap.get(tutorialLayers[t]!.productId);
+                return (
+                  <div key={t} className="applied-chip">
+                    <span className="applied-main">
+                      <span className="dot" style={{ background: p?.shade }} />
+                      <span className="applied-type">{TYPES[t].label}</span>
+                      <span className="applied-name">{p ? productLabel(p) : ""}</span>
+                    </span>
+                  </div>
+                );
+              })
+            ) : (
+              <p className="applied-empty">Bare face. Your makeup will build up here, one step at a time.</p>
+            )
+          ) : hasLayers ? (
             appliedTypes.map((t) => {
               const a = look.layers[t]!;
               const p = productMap.get(a.productId);
@@ -549,7 +640,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
               <IconUpload /> New photo
             </button>
           </div>
-          {auth.configured && !auth.loading && !auth.user && (
+          {tab !== "tutorial" && auth.configured && !auth.loading && !auth.user && (
             <div className="join-card">
               <div>
                 <strong>Save your skin report</strong>
@@ -560,7 +651,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
               </Link>
             </div>
           )}
-          {skin && (
+          {skin && tab !== "tutorial" && (
             <ShadeMatch
               skin={skin}
               appliedId={look.layers.foundation?.productId}
@@ -570,7 +661,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
         </div>
 
         <div className="tabs" role="tablist" aria-label="Product categories">
-          {[{ id: "skin" as const, label: "Skin" }, { id: "glowup" as const, label: "Glow-up" }, ...CATEGORIES, { id: "looks" as const, label: "Looks" }, { id: "kit" as const, label: "My kit" }].map((c) => (
+          {[{ id: "skin" as const, label: "Skin" }, { id: "tutorial" as const, label: "Tutorial" }, { id: "glowup" as const, label: "Glow-up" }, ...CATEGORIES, { id: "looks" as const, label: "Looks" }, { id: "kit" as const, label: "My kit" }].map((c) => (
             <button
               key={c.id}
               role="tab"
@@ -590,13 +681,45 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
         </div>
 
         <div className="panel-body">
-          {tab === "skin" && <SkinPanel scan={scan} />}
+          {tab === "skin" && <SkinPanel scan={scan} onStartTutorial={() => setTab("tutorial")} />}
+          {tab === "tutorial" &&
+            (tutorial ? (
+              <TutorialPlayer
+                run={tutorial}
+                steps={tutorialSteps}
+                index={tutorialIdx}
+                onIndex={(i) => setTutorialStep(Math.max(0, Math.min(tutorialSteps.length, i)))}
+                onExit={() => setTutorial(null)}
+                onOpenSkin={() => setTab("skin")}
+                onApplyWhole={() => {
+                  setLayers(tutorial.layers);
+                  setTutorial(null);
+                  flashToast(`${tutorial.name} is on. Tweak any product you like.`);
+                }}
+                onSave={() =>
+                  setSaved((s) => [
+                    { id: `look-${Date.now().toString(36)}`, name: tutorial.name, layers: tutorial.layers, createdAt: Date.now() },
+                    ...s,
+                  ])
+                }
+              />
+            ) : (
+              <TutorialPicker
+                previews={previews}
+                glowupCount={glowupRecs?.length ?? 0}
+                onPick={(preset) => startPresetTutorial(preset, "tutorial_tab")}
+                onPickGlowup={() => glowupRecs && startGlowupTutorial(glowupRecs)}
+                onOpenGlowup={() => setTab("glowup")}
+              />
+            ))}
           {tab === "glowup" && (
             <GlowupPanel
               scan={scan}
               skin={skin}
               products={products}
               appliedIds={appliedIds}
+              onRecs={setGlowupRecs}
+              onStartTutorial={startGlowupTutorial}
               onApplyAll={(layers) => {
                 setLayers(layers);
                 flashToast("Glow-up look applied");
@@ -626,6 +749,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
               saved={saved}
               previews={previews}
               hasLayers={hasLayers}
+              onTutorial={(preset) => (preset ? startPresetTutorial(preset, "looks") : setTab("tutorial"))}
               onPreset={(preset) => {
                 setLayers(resolvePreset(preset));
                 flashToast(`${preset.name} applied`);

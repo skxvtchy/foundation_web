@@ -5,6 +5,11 @@ Baddies helps you get your best skin and your best look:
 - **Skin check** — scan your face (or upload a selfie) for a skin report (even tone, redness,
   oil balance, smoothness, under-eyes, glow) and a personal AM/PM routine of real, widely available
   skincare products. General guidance, not medical advice.
+- **Step-by-step makeup tutorials** — pick a look and follow it one step at a time on *your own
+  photo* (prep, base, blush, eyes, lips…): each step highlights where it goes on your face, the
+  real product and shade, a how-to tip and a shop link. Find it in the studio's **Tutorial** tab.
+- **Skin diary** — a private journal at `/diary`: how your skin feels, products used, sleep, water
+  and cycle, so you can see what makes your skin happy over time (notes and ratings, never photos).
 - **AI glow-ups** — see yourself in 10 makeup looks and 8 hairstyles, generated on *your* face with
   Higgsfield AI, with focus areas (dark circles, redness, sparse brows…). Each glow-up turns into
   the list of real products that recreate it.
@@ -13,8 +18,8 @@ Baddies helps you get your best skin and your best look:
 - **Shop** — every product links to Amazon with your Associates tag (commission on qualifying
   purchases), with the required disclosure.
 - **Accounts** — sign up, onboarding, sign in, forgot/reset password (Supabase Auth).
-- **Baddies+** — Stripe subscription: more glow-ups (free accounts get 3) and skin progress
-  tracking.
+- **Baddies+** — Stripe subscription: more glow-ups (free accounts get 3), every look and
+  hairstyle, skin progress tracking and diary insights.
 - **Analytics** — first-party events in your own Supabase, with an owner-only dashboard at
   `/admin`.
 
@@ -59,6 +64,19 @@ cp .env.example .env.local
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID`, `NEXT_PUBLIC_PLUS_PRICE_LABEL` | Baddies+ |
 | `NEXT_PUBLIC_AMAZON_TAG`, `NEXT_PUBLIC_AMAZON_DOMAIN` | Amazon commission |
 | `ADMIN_EMAILS` | `/admin` analytics dashboard |
+| `SUPABASE_DB_URL`, `NEXT_PUBLIC_SITE_URL` | `npm run setup` (migrations, Stripe webhook URL) |
+
+Then let the setup script do the rest:
+
+```bash
+npm run setup
+```
+
+`scripts/setup.ts` applies the Supabase migrations in `supabase/migrations/` (needs
+`SUPABASE_DB_URL`), creates or finds the Stripe "Baddies+" product, monthly price, Customer Portal
+settings and webhook endpoint (needs `STRIPE_SECRET_KEY`; the webhook only for a public
+`NEXT_PUBLIC_SITE_URL`), writes `STRIPE_PRICE_ID` and `STRIPE_WEBHOOK_SECRET` into `.env.local`,
+and prints which keys are set. It is safe to run again and never prints secret values.
 
 Where to find each one, the database migrations to run and the dashboard settings are in
 [`docs/SETUP.md`](docs/SETUP.md). Restart `npm run dev` after editing `.env.local`. Every feature
@@ -89,6 +107,8 @@ npm run build && npm start
 | Amazon affiliate links | `src/lib/affiliate.ts`, `src/components/ShopButton.tsx` |
 | Analytics and `/admin` dashboard | `src/lib/analytics/`, `src/app/api/{track,admin}/`, `src/app/admin/`, `supabase/migrations/002_analytics.sql` |
 | Database migrations | `supabase/migrations/` |
+| One-command setup (Supabase migrations + Stripe product/price/portal/webhook) | `scripts/setup.ts` (`npm run setup`) |
+| Landing page (hero illustration is CSS/SVG) | `src/components/home/` |
 | Seedance 2.5 SDK example (`npm run seedance`) | `examples/seedance/index.ts` |
 | Accounts (Supabase) | `src/lib/supabase/`, `src/components/auth/`, `src/app/{login,signup,forgot-password,onboarding,auth}` |
 | Skin analysis and shade matching (CIELAB) | `src/lib/makeup/color.ts` |
@@ -102,6 +122,5 @@ to the skin underneath, which keeps the skin's own texture and shading.
 
 ## Credits
 
-- Face mesh topology from MediaPipe's canonical face model (Apache-2.0, Google LLC).
-- Face tracking: [@mediapipe/tasks-vision](https://www.npmjs.com/package/@mediapipe/tasks-vision).
-- 3D: [three.js](https://threejs.org). Framework: [Next.js](https://nextjs.org).
+- Face tracking: [@mediapipe/tasks-vision](https://www.npmjs.com/package/@mediapipe/tasks-vision) (Apache-2.0, Google LLC).
+- Framework: [Next.js](https://nextjs.org).

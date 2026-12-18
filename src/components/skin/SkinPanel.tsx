@@ -10,6 +10,7 @@ import { analyzeSkinHealth, METRIC_ORDER, type SkinReport } from "@/lib/skin/ana
 import { buildRoutine, CONCERN_LABEL, type RoutineStep } from "@/lib/skin/routine";
 import { productLabel, type SkinType } from "@/lib/skin/products";
 import SkinProgress from "./SkinProgress";
+import { TutorialCta } from "../tutorial/TutorialPanel";
 
 const SKIN_TYPES: { id: SkinType; label: string }[] = [
   { id: "dry", label: "Dry" },
@@ -139,7 +140,7 @@ function StepCard({ s, n }: { s: RoutineStep; n: number }) {
 }
 
 /** The Skin tab: skin check scores, what to focus on, and a personal AM/PM routine. */
-export default function SkinPanel({ scan }: { scan: FaceScan }) {
+export default function SkinPanel({ scan, onStartTutorial }: { scan: FaceScan; onStartTutorial?: () => void }) {
   const { profile } = useAuth();
   const [result, setResult] = useState<{ id: string; report: SkinReport | null; error?: boolean } | null>(null);
   const [pickedType, setPickedType] = useState<SkinType | null>(null);
@@ -321,6 +322,8 @@ export default function SkinPanel({ scan }: { scan: FaceScan }) {
       </section>
 
       <p className="disclosure skin-disclosure">{AMAZON_DISCLOSURE}</p>
+
+      {onStartTutorial && <TutorialCta onStart={onStartTutorial} />}
 
       <SkinProgress report={report} scanId={scan.id} />
 

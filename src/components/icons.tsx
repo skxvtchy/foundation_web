@@ -31,12 +31,6 @@ export const IconClose = (p: P) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </svg>
 );
-export const IconCube = (p: P) => (
-  <svg {...base(p)}>
-    <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
-    <path d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
-  </svg>
-);
 export const IconImage = (p: P) => (
   <svg {...base(p)}>
     <rect x="3" y="3" width="18" height="18" rx="3" />
@@ -66,11 +60,6 @@ export const IconCompare = (p: P) => (
   <svg {...base(p)}>
     <path d="M12 3v18" />
     <rect x="3" y="5" width="18" height="14" rx="2" />
-  </svg>
-);
-export const IconMesh = (p: P) => (
-  <svg {...base(p)}>
-    <path d="M4 4l16 16M4 12l8 8M12 4l8 8M4 4h16v16H4z" />
   </svg>
 );
 export const IconUndo = (p: P) => (

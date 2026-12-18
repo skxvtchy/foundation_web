@@ -10,6 +10,7 @@ import Link from "next/link";
 import Landing from "./home/Landing";
 import HomeFooter from "./home/HomeFooter";
 import { IconClose, IconLock } from "./icons";
+import { track } from "@/lib/analytics/track";
 
 type Stage = "home" | "scan" | "studio";
 
@@ -62,13 +63,18 @@ export default function App() {
             B
           </span>
           <span className="brand-name">Baddies</span>
-          <span className="brand-sub">Skin · Glow · Makeup</span>
+          <span className="brand-sub">Skin · Makeup · Diary</span>
         </button>
         <div className="topbar-right">
-          {stage === "home" && (
-            <Link className="topbar-link" href="/pricing">
-              Pricing
-            </Link>
+          {stage !== "scan" && (
+            <nav className="topbar-nav" aria-label="Main">
+              <Link className="topbar-link" href="/diary" onClick={() => track("cta_clicked", { cta: "nav_diary" })}>
+                Diary
+              </Link>
+              <Link className="topbar-link" href="/pricing" onClick={() => track("cta_clicked", { cta: "nav_pricing" })}>
+                Pricing
+              </Link>
+            </nav>
           )}
           <span className="privacy-pill">
             <IconLock width={14} height={14} /> Your face stays on your device

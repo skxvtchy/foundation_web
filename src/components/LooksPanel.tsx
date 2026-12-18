@@ -4,6 +4,7 @@ import { useState } from "react";
 import { LOOK_PRESETS, type LookPreset } from "@/lib/makeup/catalog";
 import type { SavedLook } from "@/lib/storage";
 import { IconSave, IconTrash } from "./icons";
+import { TutorialCta } from "./tutorial/TutorialPanel";
 
 interface Props {
   saved: SavedLook[];
@@ -15,33 +16,63 @@ interface Props {
   onDeleteSaved: (id: string) => void;
   onSave: (name: string) => void;
   onClear: () => void;
+  /** Learn a look step by step (no preset = open the tutorial picker). */
+  onTutorial?: (preset?: LookPreset) => void;
 }
 
-export default function LooksPanel({ saved, previews = {}, hasLayers, onPreset, onApplySaved, onDeleteSaved, onSave, onClear }: Props) {
+export default function LooksPanel({
+  saved,
+  previews = {},
+  hasLayers,
+  onPreset,
+  onApplySaved,
+  onDeleteSaved,
+  onSave,
+  onClear,
+  onTutorial,
+}: Props) {
   const [name, setName] = useState("");
 
   return (
     <div className="looks">
-      <p className="panel-intro">Here&rsquo;s each look on your own face. Tap one to put it on, then fine-tune any product.</p>
+      {onTutorial && (
+        <div className="looks-cta">
+          <TutorialCta onStart={() => onTutorial()} />
+        </div>
+      )}
+      <p className="panel-intro">
+        Here&rsquo;s each look on your own face. Tap one to put it on, then fine-tune any product.
+      </p>
       <div className="look-grid">
         {LOOK_PRESETS.map((look) => (
-          <button key={look.id} className="look-card" onClick={() => onPreset(look)}>
-            <span className={`look-preview ${previews[look.id] ? "ready" : ""}`}>
-              {previews[look.id] ? (
-                // eslint-disable-next-line @next/next/no-img-element -- generated on device
-                <img src={previews[look.id]} alt={`You wearing the ${look.name} look`} />
-              ) : (
-                <span className="spinner sm" aria-label="Making preview" />
-              )}
-            </span>
-            <span className="look-palette" aria-hidden>
-              {look.palette.map((c) => (
-                <span key={c} style={{ background: c }} />
-              ))}
-            </span>
-            <strong>{look.name}</strong>
-            <span>{look.description}</span>
-          </button>
+          <div key={look.id} className="look-card-wrap">
+            <button className="look-card" onClick={() => onPreset(look)}>
+              <span className={`look-preview ${previews[look.id] ? "ready" : ""}`}>
+                {previews[look.id] ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- generated on device
+                  <img src={previews[look.id]} alt={`You wearing the ${look.name} look`} />
+                ) : (
+                  <span className="spinner sm" aria-label="Making preview" />
+                )}
+              </span>
+              <span className="look-palette" aria-hidden>
+                {look.palette.map((c) => (
+                  <span key={c} style={{ background: c }} />
+                ))}
+              </span>
+              <strong>{look.name}</strong>
+              <span>{look.description}</span>
+            </button>
+            {onTutorial && (
+              <button
+                className="look-steps-btn"
+                onClick={() => onTutorial(look)}
+                aria-label={`Learn ${look.name} step by step`}
+              >
+                Step by step →
+              </button>
+            )}
+          </div>
         ))}
       </div>
 

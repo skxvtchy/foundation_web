@@ -1,14 +1,12 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { GLOWUP_STYLES, HAIR_STYLES } from "@/lib/glowup-styles";
 import { FREE_GLOWUPS, PLANS } from "@/lib/plans";
 import { track } from "@/lib/analytics/track";
 import { useAuth } from "../auth/AuthProvider";
-import { IconCheck, IconCube, IconLock, IconScan, IconSparkle, IconUpload } from "../icons";
-
-const HeroFace = dynamic(() => import("../HeroFace"), { ssr: false });
+import { IconBrush, IconCheck, IconLock, IconScan, IconSparkle, IconUpload } from "../icons";
+import HeroVisual from "./HeroVisual";
 
 interface Props {
   onScan: () => void;
@@ -32,12 +30,12 @@ const STEPS = [
     body: "See what your skin is loving and what it needs, with a simple AM/PM routine of real products.",
   },
   {
-    title: "Glow-up looks",
-    body: `See yourself in ${LOOKS.length} AI makeup looks and new hairstyles, then try each shade on your own photo.`,
+    title: "Follow your tutorial",
+    body: "Pick a look and go step by step, on your own photo: what to use, where it goes and how to blend it.",
   },
   {
-    title: "Shop the products",
-    body: "Every product is real. Tap through to Amazon and get exactly what's in your routine or your look.",
+    title: "Track it in your diary",
+    body: "Log how your skin feels, what you used and how you slept, and watch your skin check improve over time.",
   },
 ];
 
@@ -46,9 +44,9 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     q: "Is it actually free?",
     a: (
       <>
-        Yes. Your skin scan, routine, makeup try-on and foundation match are free. Free accounts also get{" "}
-        {FREE_GLOWUPS} AI glow-ups to try. Baddies+ ({PLANS.plus.price}) unlocks more glow-ups and skin progress
-        tracking, and you can cancel any time.
+        Yes. Your skin scan, routine, step-by-step tutorials, skin diary and foundation match are free. Free accounts
+        also get {FREE_GLOWUPS} AI glow-ups to try. Baddies+ ({PLANS.plus.price}) unlocks more glow-ups, skin
+        progress tracking and diary insights, and you can cancel any time.
       </>
     ),
   },
@@ -59,6 +57,26 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
         Your scan, skin report and makeup try-on all run in your browser, so your face stays on your device. AI
         glow-ups are the one exception: when you choose to make one, that photo is sent to our AI partner to create
         the looks and deleted right after.
+      </>
+    ),
+  },
+  {
+    q: "How do the makeup tutorials work?",
+    a: (
+      <>
+        Pick a look and we break it into steps, from prep and foundation to blush, eyes and lips. Each step shows
+        where it goes on your own photo, the real product and shade to use, and a quick tip on how to apply it. Go at
+        your own pace, tick steps off, and shop any product straight from the step.
+      </>
+    ),
+  },
+  {
+    q: "Who can see my skin diary?",
+    a: (
+      <>
+        Only you. Your diary is private to your account: entries are protected so no other user can read them, we
+        never sell or share them, and diary entries are notes and ratings, not photos. You can delete an entry, or
+        your whole account, any time.
       </>
     ),
   },
@@ -95,8 +113,8 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     q: "Do I need an account?",
     a: (
       <>
-        Not to scan, get your routine or try on makeup. You&rsquo;ll need a free account to create AI glow-ups and to
-        save your progress.
+        Not to scan, get your routine or follow a tutorial. You&rsquo;ll need a free account to keep a skin diary,
+        create AI glow-ups and save your progress.
       </>
     ),
   },
@@ -123,7 +141,7 @@ export default function Landing({ onScan, onUpload, warmUp }: Props) {
         <div className="lp-hero-copy">
           <span className="lp-kicker">
             <IconSparkle width={14} height={14} />
-            {signedIn && name ? `Welcome back, ${name}` : "Skin care · Glow-ups · Makeup try-on"}
+            {signedIn && name ? `Welcome back, ${name}` : "Skin care · Tutorials · Skin diary"}
           </span>
           <h1>
             Your skin,
@@ -131,8 +149,8 @@ export default function Landing({ onScan, onUpload, warmUp }: Props) {
             <em>but thriving.</em>
           </h1>
           <p className="lp-lede">
-            Scan your face and get a skin report with a routine of real products made for you. Then see your glow-up
-            in AI looks and try real makeup shades on your own photo. Every skin tone, every skin type.
+            Scan your face for a skin check and a routine made for you. Learn makeup step by step on your own photo,
+            keep a skin diary, and see your AI glow-ups. Every skin tone, every skin type.
           </p>
           <div className="lp-ctas">
             <button
@@ -160,52 +178,14 @@ export default function Landing({ onScan, onUpload, warmUp }: Props) {
           </ul>
         </div>
 
-        <div className="lp-hero-visual">
-          <div className="lp-arch">
-            <span className="lp-sparkle s1" aria-hidden />
-            <span className="lp-sparkle s2" aria-hidden />
-            <span className="lp-sparkle s3" aria-hidden />
-            <HeroFace />
-          </div>
-          <div className="lp-card lp-card-routine" aria-hidden>
-            <span className="lp-card-label">Your AM routine</span>
-            <ol>
-              <li>
-                <i style={{ background: "#cfe6e1" }} /> Gentle cleanser
-              </li>
-              <li>
-                <i style={{ background: "#fde2b8" }} /> Vitamin C serum
-              </li>
-              <li>
-                <i style={{ background: "#f7d4dc" }} /> Moisturiser
-              </li>
-              <li>
-                <i style={{ background: "#fff1c9" }} /> SPF 50
-              </li>
-            </ol>
-          </div>
-          <div className="lp-card lp-card-shade" aria-hidden>
-            <span className="fc-swatch" style={{ background: "#c79066" }} />
-            <div>
-              <strong>Fenty Beauty 290</strong>
-              <span>Your foundation match</span>
-            </div>
-          </div>
-          <div className="lp-card lp-card-lip" aria-hidden>
-            <span className="fc-swatch" style={{ background: "#a5161f" }} />
-            <div>
-              <strong>MAC Ruby Woo</strong>
-              <span>Red lip look</span>
-            </div>
-          </div>
-        </div>
+        <HeroVisual />
       </section>
 
       {/* -------------------------------------------------------- How it works */}
       <section className="lp-section" aria-labelledby="how">
         <header className="lp-head">
           <span className="lp-kicker">How it works</span>
-          <h2 id="how">From selfie to your best skin in four steps</h2>
+          <h2 id="how">From selfie to your best skin, one step at a time</h2>
         </header>
         <ol className="lp-steps">
           {STEPS.map((s, i) => (
@@ -249,6 +229,58 @@ export default function Landing({ onScan, onUpload, warmUp }: Props) {
             </p>
           </article>
 
+          <article className="lp-feature f-tutorial">
+            <div className="lp-feature-art" aria-hidden>
+              <ol className="art-tutorial">
+                {[
+                  ["Prep", "#f4e4dc"],
+                  ["Base", "#c79066"],
+                  ["Blush", "#e0857a"],
+                  ["Eyes", "#8a5a4a"],
+                  ["Lips", "#a8625a"],
+                ].map(([t, c], i) => (
+                  <li key={t} className={i === 2 ? "now" : i < 2 ? "done" : ""}>
+                    <span style={{ background: c }} />
+                    {t}
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <h3>Step-by-step makeup, on your own face</h3>
+            <p>
+              Every look becomes a tutorial: each step shows exactly where it goes on your photo, the real shade to use
+              and how to blend it. Tick it off, move on, shop what you need.
+            </p>
+            <button className="lp-feature-cta" onClick={() => scan("feature_tutorial")} onPointerEnter={warmUp}>
+              Start my tutorial →
+            </button>
+          </article>
+
+          <article className="lp-feature f-diary">
+            <div className="lp-feature-art" aria-hidden>
+              <div className="art-diary">
+                <div className="art-diary-week">
+                  {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+                    <span key={i} className={i < 5 ? "on" : ""}>
+                      {d}
+                    </span>
+                  ))}
+                </div>
+                <p>
+                  <b>Today</b> Calm · Hydrated · Used SPF
+                </p>
+              </div>
+            </div>
+            <h3>A skin diary that connects the dots</h3>
+            <p>
+              Jot down how your skin feels, the products you used, sleep, water and your cycle. Over time you&rsquo;ll
+              see what makes your skin happy, and what doesn&rsquo;t.
+            </p>
+            <Link className="lp-feature-cta" href="/diary" onClick={() => track("cta_clicked", { cta: "feature_diary" })}>
+              Open my skin diary →
+            </Link>
+          </article>
+
           <article className="lp-feature f-glow">
             <div className="lp-feature-art" aria-hidden>
               <div className="art-chips">
@@ -278,8 +310,8 @@ export default function Landing({ onScan, onUpload, warmUp }: Props) {
             </div>
             <h3>Try 150+ real shades on your own photo</h3>
             <p>
-              Lipstick, blush, liner, shadow and more from brands like Fenty, MAC, NARS and Maybelline. Rotate, zoom and
-              play before you spend a cent.
+              Lipstick, blush, liner, shadow and more from brands like Fenty, MAC, NARS and Maybelline. Zoom in and play
+              before you spend a cent.
             </p>
           </article>
 
@@ -309,16 +341,19 @@ export default function Landing({ onScan, onUpload, warmUp }: Props) {
           <h2 id="privacy">Your face is yours. Full stop.</h2>
           <p>
             Your scan, skin report and makeup try-on happen right in your browser, so your face never leaves your
-            device. When you choose to make an AI glow-up, that one photo goes to our AI partner and is deleted right
+            device. Your skin diary is private to your account and never shared. When you choose to make an AI glow-up, that one photo goes to our AI partner and is deleted right
             after your looks are made.
           </p>
         </div>
         <ul className="lp-privacy-points">
           <li>
-            <IconCube width={16} height={16} /> On-device face tracking
+            <IconScan width={16} height={16} /> On-device face tracking
           </li>
           <li>
             <IconSparkle width={16} height={16} /> Glow-up photos deleted after
+          </li>
+          <li>
+            <IconBrush width={16} height={16} /> Diary is private to you
           </li>
           <li>
             <IconCheck width={16} height={16} /> You choose what to share
