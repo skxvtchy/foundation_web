@@ -22,10 +22,22 @@ export interface JoinOutcome {
   already: boolean;
 }
 
-export type Source = "hero" | "footer";
+/** Where a sign-up came from: one of the two forms on the site, or the HTTP API. */
+export type Source = "hero" | "footer" | "api";
 
-/** The waitlist has nowhere to store sign-ups (production without Supabase keys). */
+/**
+ * The waitlist can't take sign-ups right now: no Supabase keys in production,
+ * or the `waitlist` table hasn't been created yet.
+ */
 export class WaitlistUnavailable extends Error {}
+
+const MISSING_TABLE =
+  "The waitlist table doesn't exist yet. In Supabase, open SQL Editor, paste supabase/migrations/001_waitlist.sql and run it.";
+
+/** PostgREST / Postgres errors that mean "there is no waitlist table". */
+function isMissingTable(error: { code?: string; message?: string }) {
+  return error.code === "PGRST205" || error.code === "42P01" || /schema cache|does not exist/i.test(error.message ?? "");
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
 
@@ -56,13 +68,41 @@ export async function addToWaitlist(email: string, source: Source): Promise<Join
   throw new WaitlistUnavailable("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to store waitlist sign-ups.");
 }
 
+export interface WaitlistStatus {
+  /** Where sign-ups go. */
+  storage: "supabase" | "local-file" | "none";
+  /** True when a sign-up right now would be saved. */
+  ready: boolean;
+  message: string;
+}
+
+/** Is the waitlist set up and accepting sign-ups? Safe to show publicly: no emails, keys or counts. */
+export async function waitlistStatus(): Promise<WaitlistStatus> {
+  const db = supabase();
+  if (db) {
+    const { error } = await db.from("waitlist").select("id").limit(1);
+    if (!error) return { storage: "supabase", ready: true, message: "The waitlist is open and saving sign-ups to Supabase." };
+    if (isMissingTable(error)) return { storage: "supabase", ready: false, message: MISSING_TABLE };
+    console.error("[waitlist] status check failed:", error.code, error.message);
+    return {
+      storage: "supabase",
+      ready: false,
+      message: "Can't read the waitlist table. Check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (the service_role key, not the anon key).",
+    };
+  }
+  if (localFileAllowed()) {
+    return { storage: "local-file", ready: true, message: "Development mode: sign-ups are saved to .data/waitlist.json." };
+  }
+  return { storage: "none", ready: false, message: "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to store waitlist sign-ups." };
+}
+
 /** How many people are on the list, or null when that can't be read. */
 export async function countWaitlist(): Promise<number | null> {
   const db = supabase();
   if (db) {
     const { count, error } = await db.from("waitlist").select("id", { count: "exact", head: true });
     if (error) {
-      console.error("[waitlist] count failed:", error.message);
+      console.error("[waitlist] count failed:", isMissingTable(error) ? MISSING_TABLE : error.message);
       return null;
     }
     return count;
@@ -79,6 +119,7 @@ async function addToSupabase(db: SupabaseClient, email: string, source: Source):
 
   const inserted = await db.from("waitlist").insert({ email, source }).select("id").single();
   if (inserted.error) {
+    if (isMissingTable(inserted.error)) throw new WaitlistUnavailable(MISSING_TABLE);
     // 23505 = unique_violation: they're already on the list.
     if (inserted.error.code !== "23505") throw new Error(`Waitlist insert failed: ${inserted.error.message}`);
     const existing = await db.from("waitlist").select("id").eq("email", email).single();
