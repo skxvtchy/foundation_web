@@ -17,7 +17,7 @@ others are **server-only**: never rename them with `NEXT_PUBLIC_`.
    - service_role / *secret* key → `SUPABASE_SERVICE_ROLE_KEY` (server-only; it
      bypasses Row Level Security)
 3. **SQL Editor**: run `supabase/migrations/001_billing.sql`, then
-   `supabase/migrations/002_analytics.sql`. Both are safe to re-run.
+   `002_analytics.sql`, then `003_usage.sql`. All are safe to re-run.
 4. **Authentication → Sign In / Providers → Email**: keep **Confirm email ON**.
    The admin dashboard trusts confirmed emails only; with confirmation off,
    anyone could sign up with an admin's address.
@@ -83,7 +83,9 @@ Do this in **test mode** first.
 ## 5. Analytics dashboard
 
 Set `ADMIN_EMAILS=you@example.com` (comma-separated for several). Sign in with
-that (confirmed) email and open `/admin`. Events are stored in your own
+that (confirmed) email and open `/admin`. It shows visitors, the funnel and sales,
+plus app usage: active people, sessions, time in the app, returning visitors, which
+features and studio tabs get used, products tried, and account totals. Events are stored in your own
 Supabase `events` table: no third-party trackers, no cookies, no photos,
 emails or names. Browsers that send Global Privacy Control or Do Not Track are
 not tracked. A 13-month retention job is in `002_analytics.sql` (pg_cron,

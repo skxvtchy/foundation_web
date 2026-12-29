@@ -12,6 +12,9 @@
  * (sessionStorage, renewed after 30 minutes idle), plus the user's access
  * token when signed in so the server can attach the account id.
  *
+ * `engagement` events are added automatically with the seconds the page was on
+ * screen, each time it is hidden or closed.
+ *
  * Never pass photos, emails, names or anything typed by the user as props.
  * Props are limited to 20 primitives, keys ≤ 40 chars, strings ≤ 200 chars.
  *
@@ -27,6 +30,8 @@ const RESPECT_PRIVACY_SIGNALS = true;
 const ENDPOINT = "/api/track";
 const FLUSH_MS = 4000;
 const SESSION_IDLE_MS = 30 * 60 * 1000;
+/** Longest stretch counted as time in the app (a tab left open isn't use). */
+const MAX_ENGAGED_S = 30 * 60;
 const MAX_QUEUE = 200;
 const MAX_BEACON_BYTES = 60_000;
 const ANON_KEY = "bd_aid";
@@ -43,6 +48,8 @@ let queue: QueuedEvent[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 let listening = false;
 let referrerUsed = false;
+/** When the page last became visible; null while hidden. */
+let visibleSince: number | null = null;
 let accessToken: string | null = null;
 let memoryAnonId: string | null = null;
 let memorySession: { id: string; last: number } | null = null;
@@ -119,10 +126,30 @@ function chunks(events: QueuedEvent[]): QueuedEvent[][] {
 function listen(): void {
   if (listening) return;
   listening = true;
-  window.addEventListener("pagehide", () => flush(true));
+  if (document.visibilityState === "visible") visibleSince = performance.now();
+  const leave = () => {
+    recordEngagement();
+    flush(true);
+  };
+  window.addEventListener("pagehide", leave);
+  // Back/forward cache restores don't always fire visibilitychange.
+  window.addEventListener("pageshow", () => (visibleSince ??= performance.now()));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flush(true);
+    if (document.visibilityState === "hidden") leave();
+    else visibleSince ??= performance.now();
   });
+}
+
+/**
+ * Queue `engagement` with the seconds the page was on screen since it was last
+ * shown. Doesn't touch the session: leaving isn't activity.
+ */
+function recordEngagement(): void {
+  if (visibleSince === null) return;
+  const seconds = Math.min(MAX_ENGAGED_S, Math.round((performance.now() - visibleSince) / 1000));
+  visibleSince = null;
+  if (seconds < 1 || optedOut()) return;
+  queue.push({ name: "engagement", props: { seconds }, path: cleanPath(window.location.pathname) });
 }
 
 function optedOut(): boolean {

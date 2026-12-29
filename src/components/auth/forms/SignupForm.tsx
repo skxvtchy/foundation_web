@@ -62,7 +62,8 @@ export default function SignupForm() {
       setExists(taken);
       return fail(authMessage(error), taken ? "email" : error.code === "weak_password" ? "password" : "");
     }
-    track("signup_completed", { method: "password", needsConfirmation: !data.session });
+    // An email that already has an account gets a look-alike user with no identities: not a sign-up.
+    if (data.user?.identities?.length !== 0) track("signup_completed", { method: "password", needsConfirmation: !data.session });
     if (data.session) {
       // Email confirmation is off: signed in straight away.
       router.replace(destinationAfterAuth(profileFrom(data.user?.user_metadata), dest));

@@ -27,6 +27,25 @@ export interface DashboardStats {
   topPages: { path: string; views: number }[];
   topReferrers: { referrer: string; visits: number }[];
   eventNames: { name: string; count: number }[];
+  /** Null until supabase/migrations/003_usage.sql has been run. */
+  usage?: UsageStats | null;
+}
+
+/** How people use the app: what SQL analytics_usage() returns (migration 003). */
+export interface UsageStats {
+  /** Different browsers seen in the last 1, 7 and 30 days, whatever the range. */
+  active: { day: number; week: number; month: number };
+  sessions: number;
+  /** Mean time on screen per session that reported any, in seconds. */
+  avgSessionSeconds: number;
+  /** Browsers seen on two or more days in the range. */
+  returningVisitors: number;
+  signedInUsers: number;
+  /** From Supabase Auth itself, so it includes people who opted out of tracking. */
+  accounts: { total: number; confirmed: number; new: number };
+  features: { name: string; people: number; uses: number }[];
+  tabs: { tab: string; people: number; uses: number }[];
+  products: { product: string; tries: number }[];
 }
 
 export interface DailyRow {
@@ -72,6 +91,13 @@ export async function dashboardStats(admin: SupabaseClient, days: number): Promi
   const { data, error } = await admin.rpc("analytics_dashboard", { p_days: days });
   if (!error && data && typeof data === "object") return { ...(data as DashboardStats), source: "rpc" };
   return scanStats(admin, days);
+}
+
+/** App usage, or null when the SQL function isn't installed yet. */
+export async function usageStats(admin: SupabaseClient, days: number): Promise<UsageStats | null> {
+  const { data, error } = await admin.rpc("analytics_usage", { p_days: days });
+  if (error) console.warn("analytics: usage not loaded (run 003_usage.sql?)", error.message);
+  return !error && data ? (data as UsageStats) : null;
 }
 
 /** Fallback: page through the window's rows (keyset on id) and aggregate here. */

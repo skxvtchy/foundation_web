@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { captureFace, fileToCanvas, type FaceScan } from "@/lib/face/capture";
+import { track } from "@/lib/analytics/track";
 import { detectImage, loadDetector } from "@/lib/face/detector";
 import Scanner from "./Scanner";
 import Studio from "./Studio";
@@ -29,6 +30,11 @@ export default function App() {
     fileRef.current?.click();
   }, []);
 
+  const startScan = (from: "home" | "studio") => {
+    track("scan_started", { from });
+    setStage("scan");
+  };
+
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
     setBusy("Finding your face…");
@@ -38,10 +44,12 @@ export default function App() {
       const landmarks = await detectImage(canvas);
       if (!landmarks) throw new Error("noface");
       const result = captureFace(canvas, canvas.width, canvas.height, landmarks, false);
+      track("face_captured", { source: "photo" });
       setScan(result);
       setStage("studio");
     } catch (err) {
       console.error(err);
+      track("face_capture_failed", { reason: err instanceof Error && err.message === "noface" ? "no_face" : "error" });
       setError(
         err instanceof Error && err.message === "noface"
           ? "We couldn't find a face in that photo. Try a clear, well-lit, front-facing picture."
@@ -86,12 +94,13 @@ export default function App() {
         </div>
       )}
 
-      {stage === "home" && <Landing onScan={() => setStage("scan")} onUpload={pickFile} warmUp={warmUp} />}
+      {stage === "home" && <Landing onScan={() => startScan("home")} onUpload={pickFile} warmUp={warmUp} />}
 
       {stage === "scan" && (
         <main className="scan-stage">
           <Scanner
             onCapture={(s) => {
+              track("face_captured", { source: "camera" });
               setScan(s);
               setStage("studio");
             }}
@@ -103,7 +112,7 @@ export default function App() {
 
       {stage === "studio" && scan && (
         <main className="studio-stage">
-          <Studio key={scan.id} scan={scan} onRescan={() => setStage("scan")} onUpload={pickFile} />
+          <Studio key={scan.id} scan={scan} onRescan={() => startScan("studio")} onUpload={pickFile} />
         </main>
       )}
 

@@ -6,6 +6,15 @@
 export type EventProps = Record<string, string | number | boolean | null>;
 
 export const EVENT_NAME = /^[a-z][a-z0-9_]{1,48}$/;
+/** Recorded by logServerEvent only; /api/track refuses them so visitors can't fake sales or glow-ups. */
+export const SERVER_EVENTS: ReadonlySet<string> = new Set([
+  "glowup_generated",
+  "glowup_quota_blocked",
+  "checkout_started",
+  "subscription_created",
+  "subscription_updated",
+  "subscription_canceled",
+]);
 export const MAX_BATCH = 50;
 export const MAX_PROPS = 20;
 export const MAX_KEY = 40;

@@ -87,7 +87,7 @@ npm run build && npm start
 | Skin analysis, routine, skincare catalog | `src/lib/skin/`, `src/components/skin/` |
 | Subscription (Stripe), quotas, pricing, account | `src/lib/billing/`, `src/app/api/stripe/`, `src/app/{pricing,account}`, `src/components/billing/` |
 | Amazon affiliate links | `src/lib/affiliate.ts`, `src/components/ShopButton.tsx` |
-| Analytics and `/admin` dashboard | `src/lib/analytics/`, `src/app/api/{track,admin}/`, `src/app/admin/`, `supabase/migrations/002_analytics.sql` |
+| Analytics and `/admin` dashboard | `src/lib/analytics/`, `src/app/api/{track,admin}/`, `src/app/admin/`, `supabase/migrations/{002_analytics,003_usage}.sql` |
 | Database migrations | `supabase/migrations/` |
 | Seedance 2.5 SDK example (`npm run seedance`) | `examples/seedance/index.ts` |
 | Accounts (Supabase) | `src/lib/supabase/`, `src/components/auth/`, `src/app/{login,signup,forgot-password,onboarding,auth}` |

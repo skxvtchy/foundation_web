@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { requestUser } from "@/lib/supabase/server";
-import { cleanId, cleanPath, cleanProps, cleanReferrer, EVENT_NAME, MAX_BATCH } from "@/lib/analytics/shared";
+import { cleanId, cleanPath, cleanProps, cleanReferrer, EVENT_NAME, MAX_BATCH, SERVER_EVENTS } from "@/lib/analytics/shared";
 
 /*
  * POST /api/track — batches from the browser tracker (src/lib/analytics/track.ts).
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   const rows = b.events.flatMap((e: unknown) => {
     if (!e || typeof e !== "object") return [];
     const ev = e as Record<string, unknown>;
-    if (typeof ev.name !== "string" || !EVENT_NAME.test(ev.name)) return [];
+    if (typeof ev.name !== "string" || !EVENT_NAME.test(ev.name) || SERVER_EVENTS.has(ev.name)) return [];
     return [
       {
         name: ev.name,

@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthProvider";
-import type { DailyRow, DashboardStats } from "@/lib/analytics/stats";
+import type { DailyRow, DashboardStats, UsageStats } from "@/lib/analytics/stats";
 import s from "./admin.module.css";
 
 type Result = { kind: "ok"; stats: DashboardStats } | { kind: "error"; code: string; message: string };
@@ -29,9 +29,43 @@ const FUNNEL_LABELS: Record<string, string> = {
   upgrade: "Upgraded to Baddies+",
 };
 
+const FEATURE_LABELS: Record<string, string> = {
+  scan_started: "Opened the camera scan",
+  face_captured: "Captured a face",
+  face_capture_failed: "Photo had no usable face",
+  camera_unavailable: "Camera didn't open",
+  skin_analyzed: "Got a skin report",
+  live_view_opened: "Live try-on",
+  brush_opened: "Makeup brush",
+  product_tried: "Tried a product",
+  look_tried: "Tried a ready-made look",
+  look_saved: "Saved a look",
+  saved_look_applied: "Reused a saved look",
+  look_downloaded: "Downloaded an image",
+  kit_product_added: "Added to My kit",
+  glowup_generated: "Made an AI glow-up",
+  glowup_look_applied: "Applied a glow-up look",
+  checkin_saved: "Saved a skin check-in",
+  shop_click: "Clicked through to Amazon",
+};
+
+const TAB_LABELS: Record<string, string> = {
+  skin: "Skin",
+  glowup: "Glow-up",
+  face: "Face",
+  eyes: "Eyes",
+  lips: "Lips",
+  looks: "Looks",
+  kit: "My kit",
+};
+
 const nf = new Intl.NumberFormat("en-US");
 const fmt = (n: number) => nf.format(n);
 const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(a / b < 0.1 ? 1 : 0)}%` : "—");
+const duration = (seconds: number) => {
+  const n = Math.round(seconds);
+  return n < 60 ? `${n}s` : `${Math.floor(n / 60)}m ${n % 60}s`;
+};
 const dayLabel = (d: string, long = false) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", {
     month: "short",
@@ -163,6 +197,14 @@ function Dashboard({ stats }: { stats: DashboardStats }) {
         <DailyChart daily={stats.daily} />
       </section>
 
+      {stats.usage ? (
+        <Usage usage={stats.usage} visitors={t.visitors} />
+      ) : (
+        <div className={`${s.hint} ${s.sectionHint}`}>
+          To see active people, time in the app and feature use, run <code>supabase/migrations/003_usage.sql</code> in the Supabase SQL Editor.
+        </div>
+      )}
+
       <div className={s.grid2}>
         <section className={s.card}>
           <h2 className={s.cardTitle}>Funnel</h2>
@@ -201,6 +243,59 @@ function Dashboard({ stats }: { stats: DashboardStats }) {
           <RankList rows={stats.eventNames.map((e) => ({ label: e.name, value: e.count }))} empty="No events yet." mono limit={50} />
         </section>
       </div>
+    </>
+  );
+}
+
+function Usage({ usage: u, visitors }: { usage: UsageStats; visitors: number }) {
+  const people = (n: number) => `${fmt(n)} ${n === 1 ? "person" : "people"}`;
+  const tiles = [
+    { label: "Active today", value: fmt(u.active.day), sub: "last 24 hours" },
+    { label: "Active this week", value: fmt(u.active.week), sub: "last 7 days" },
+    { label: "Active this month", value: fmt(u.active.month), sub: "last 30 days" },
+    { label: "Sessions", value: fmt(u.sessions), sub: visitors ? `${(u.sessions / visitors).toFixed(1)} per visitor` : undefined },
+    { label: "Avg. time in app", value: duration(u.avgSessionSeconds), sub: "per session, on screen" },
+    { label: "Came back", value: fmt(u.returningVisitors), sub: `${pct(u.returningVisitors, visitors)} of visitors` },
+    { label: "Accounts", value: fmt(u.accounts.total), sub: `${fmt(u.accounts.new)} new · ${fmt(u.accounts.confirmed)} confirmed` },
+    { label: "Signed-in users", value: fmt(u.signedInUsers), sub: "active in this range" },
+  ];
+  return (
+    <>
+      <h2 className={s.sectionTitle}>App usage</h2>
+      <section className={`${s.tiles} ${s.usageTiles}`} aria-label="App usage">
+        {tiles.map((tile) => (
+          <div key={tile.label} className={s.tile}>
+            <span className={s.tileLabel}>{tile.label}</span>
+            <span className={s.tileValue}>{tile.value}</span>
+            {tile.sub && <span className={s.tileSub}>{tile.sub}</span>}
+          </div>
+        ))}
+      </section>
+      <div className={s.grid2}>
+        <section className={s.card}>
+          <h2 className={s.cardTitle}>Feature use</h2>
+          <p className={s.cardSub}>Times used, and how many people</p>
+          <RankList
+            rows={u.features.map((f) => ({ label: FEATURE_LABELS[f.name] ?? f.name, meta: people(f.people), value: f.uses })).sort((a, b) => b.value - a.value)}
+            empty="Nobody has used the app in this range yet."
+            limit={20}
+          />
+        </section>
+        <section className={s.card}>
+          <h2 className={s.cardTitle}>Studio tabs opened</h2>
+          <p className={s.cardSub}>Skin opens by itself, so it counts only returns to it</p>
+          <RankList
+            rows={u.tabs.map((x) => ({ label: TAB_LABELS[x.tab] ?? x.tab, meta: people(x.people), value: x.uses })).sort((a, b) => b.value - a.value)}
+            empty="No tabs opened yet."
+          />
+        </section>
+        <section className={s.card}>
+          <h2 className={s.cardTitle}>Most tried products</h2>
+          <p className={s.cardSub}>Put on a photo in the studio</p>
+          <RankList rows={u.products.map((p) => ({ label: p.product, value: p.tries }))} empty="No products tried yet." />
+        </section>
+      </div>
+      <h2 className={s.sectionTitle}>Growth and sales</h2>
     </>
   );
 }

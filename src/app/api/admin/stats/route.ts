@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { requestUser } from "@/lib/supabase/server";
-import { clampDays, dashboardStats } from "@/lib/analytics/stats";
+import { clampDays, dashboardStats, usageStats } from "@/lib/analytics/stats";
 
 /*
  * GET /api/admin/stats?days=30 — dashboard numbers for /admin.
@@ -34,8 +34,8 @@ export async function GET(request: Request) {
 
   const days = clampDays(new URL(request.url).searchParams.get("days"));
   try {
-    const stats = await dashboardStats(admin, days);
-    return Response.json(stats, { headers: { "Cache-Control": "private, no-store" } });
+    const [stats, usage] = await Promise.all([dashboardStats(admin, days), usageStats(admin, days)]);
+    return Response.json({ ...stats, usage }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     console.error("analytics: stats failed", err);
     return Response.json(

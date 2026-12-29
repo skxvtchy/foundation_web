@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FaceScan } from "@/lib/face/capture";
 import { useAuth } from "@/components/auth/AuthProvider";
 import ShopButton from "@/components/ShopButton";
@@ -138,12 +138,14 @@ function StepCard({ s, n }: { s: RoutineStep; n: number }) {
   );
 }
 
+/** The last scan counted, kept outside the component: the panel remounts each time its tab opens. */
+let trackedScan: string | null = null;
+
 /** The Skin tab: skin check scores, what to focus on, and a personal AM/PM routine. */
 export default function SkinPanel({ scan }: { scan: FaceScan }) {
   const { profile } = useAuth();
   const [result, setResult] = useState<{ id: string; report: SkinReport | null; error?: boolean } | null>(null);
   const [pickedType, setPickedType] = useState<SkinType | null>(null);
-  const tracked = useRef<string | null>(null);
 
   useEffect(() => {
     // Let the loading state paint before the (short) synchronous analysis.
@@ -151,8 +153,8 @@ export default function SkinPanel({ scan }: { scan: FaceScan }) {
       try {
         const report = analyzeSkinHealth(scan);
         setResult({ id: scan.id, report });
-        if (tracked.current !== scan.id) {
-          tracked.current = scan.id;
+        if (trackedScan !== scan.id) {
+          trackedScan = scan.id;
           track("skin_analyzed", { overall: report.overall });
           track("routine_viewed");
         }

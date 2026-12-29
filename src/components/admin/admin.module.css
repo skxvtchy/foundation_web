@@ -115,6 +115,11 @@
   margin-bottom: 16px;
 }
 
+/* Eight tiles: rows of four on a desktop, two on a phone. */
+.usageTiles {
+  grid-template-columns: repeat(auto-fit, minmax(max(132px, 22%), 1fr));
+}
+
 .tile {
   display: flex;
   flex-direction: column;
@@ -158,6 +163,17 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 16px;
+  margin-top: 16px;
+}
+
+.sectionTitle {
+  margin: 32px 0 12px;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.sectionHint {
   margin-top: 16px;
 }
 

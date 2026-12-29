@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 import { captureFace, type FaceScan } from "@/lib/face/capture";
+import { track } from "@/lib/analytics/track";
 import { detectFrame, loadDetector, prepareVideo } from "@/lib/face/detector";
 import type { NormLandmark } from "@/lib/face/landmarks";
 import { startCamera, stopStream, cameraErrorMessage } from "@/lib/camera";
@@ -52,6 +53,7 @@ export default function Scanner({ onCapture, onCancel, onUpload }: Props) {
         await prepareVideo();
       } catch (err) {
         if (!cancelled) {
+          track("camera_unavailable", { reason: err instanceof Error ? err.name : "unknown" });
           setError(cameraErrorMessage(err));
           setPhase("error");
         }

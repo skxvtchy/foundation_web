@@ -18,6 +18,7 @@ import {
   type Stroke,
   productLabel,
 } from "@/lib/makeup/catalog";
+import { track } from "@/lib/analytics/track";
 import { analyzeSkin, closestTo, hexToRgb, rgbToLab } from "@/lib/makeup/color";
 import { MakeupRenderer } from "@/lib/makeup/render";
 import { loadKit, loadLooks, saveKit, saveLooks, type SavedLook } from "@/lib/storage";
@@ -192,6 +193,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
     (type: ProductType, productId: string) => {
       const prev = latest.current.look.layers[type];
       const info = TYPES[type];
+      trackProduct(type, latest.current.productMap.get(productId));
       setLayers({
         ...latest.current.look.layers,
         [type]: {
@@ -387,6 +389,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
     a.href = url;
     a.download = `baddies-look-${view}.png`;
     a.click();
+    track("look_downloaded", { view });
     flashToast("Image saved");
   };
 
@@ -411,7 +414,10 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
                 role="tab"
                 aria-selected={view === id}
                 className={view === id ? "on" : ""}
-                onClick={() => setView(id)}
+                onClick={() => {
+                  if (id === "live" && view !== "live") track("live_view_opened");
+                  setView(id);
+                }}
               >
                 <Icon /> <span>{label}</span>
               </button>
@@ -440,7 +446,10 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
             {view !== "live" && (
               <button
                 className={`icon-btn light ${brush.active ? "on" : ""}`}
-                onClick={() => setBrush((b) => ({ ...b, active: !b.active }))}
+                onClick={() => {
+                  if (!brush.active) track("brush_opened");
+                  setBrush((b) => ({ ...b, active: !b.active }));
+                }}
                 aria-pressed={brush.active}
                 title="Brush: paint makeup by hand"
                 aria-label="Brush"
@@ -577,6 +586,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
               aria-selected={tab === c.id}
               className={tab === c.id ? "on" : ""}
               onClick={() => {
+                if (tab !== c.id) track("tab_opened", { tab: c.id });
                 setTab(c.id);
                 setFocusType(null);
               }}
@@ -599,14 +609,16 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
               appliedIds={appliedIds}
               onApplyAll={(layers) => {
                 setLayers(layers);
+                track("glowup_look_applied", { products: Object.keys(layers).length });
                 flashToast("Glow-up look applied");
               }}
-              onApplyOne={(type, productId, intensity, style) =>
+              onApplyOne={(type, productId, intensity, style) => {
+                trackProduct(type, productMap.get(productId));
                 setLayers({
                   ...latest.current.look.layers,
                   [type]: { productId, intensity, visible: true, style },
-                })
-              }
+                });
+              }}
             />
           )}
           {(tab === "face" || tab === "eyes" || tab === "lips") && (
@@ -628,6 +640,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
               hasLayers={hasLayers}
               onPreset={(preset) => {
                 setLayers(resolvePreset(preset));
+                track("look_tried", { look: preset.name });
                 flashToast(`${preset.name} applied`);
               }}
               onApplySaved={(l) => {
@@ -636,11 +649,13 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
                   if (a && productMap.has(a.productId)) layers[t as ProductType] = a;
                 }
                 setLayers(layers);
+                track("saved_look_applied");
                 flashToast(`${l.name} applied`);
               }}
               onDeleteSaved={(id) => setSaved((s) => s.filter((l) => l.id !== id))}
               onSave={(name) => {
                 setSaved((s) => [{ id: `look-${Date.now().toString(36)}`, name, layers: look.layers, createdAt: Date.now() }, ...s]);
+                track("look_saved", { products: Object.keys(look.layers).length });
                 flashToast("Look saved");
               }}
               onClear={() => setLayers({})}
@@ -651,6 +666,7 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
               kit={kit}
               onAdd={(p, apply) => {
                 setKit((k) => [...k, p]);
+                track("kit_product_added", { type: p.type });
                 if (apply) {
                   // The product map updates on the next render; apply after it.
                   window.setTimeout(() => applyProduct(p.type, p.id), 0);
@@ -683,6 +699,11 @@ export default function Studio({ scan, onRescan, onUpload }: Props) {
       </div>
     </div>
   );
+}
+
+/** Kit products are named by the user, so their names are never sent. */
+function trackProduct(type: ProductType, product: Product | undefined) {
+  if (product) track("product_tried", { type, product: product.custom ? "custom" : productLabel(product) });
 }
 
 function CountBadge({ n }: { n: number }) {
